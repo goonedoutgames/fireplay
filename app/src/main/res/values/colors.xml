@@ -1,3 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#1A0B0B</color>
+    <!-- Matches the logo tile and the Compose background, so launch has no black flash. -->
+    <color name="fireplay_night">#0B0510</color>
 </resources>

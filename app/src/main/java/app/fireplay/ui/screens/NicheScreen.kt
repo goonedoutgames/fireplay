@@ -47,7 +47,7 @@ fun NicheScreen(id: String, nav: Navigator) {
     val c = rememberContainer()
     val settings = currentSettings()
     var niche by remember { mutableStateOf<Niche?>(null) }
-    var order by rememberSaveable { mutableStateOf(NicheOrder.TRENDING) }
+    var order by rememberSaveable { mutableStateOf(NicheOrder.HOT) }
     val key = FeedKey.Niche(id, order)
 
     LaunchedEffect(id) { niche = runCatching { c.api.niche(id) }.getOrNull() }

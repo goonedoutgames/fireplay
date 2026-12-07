@@ -15,8 +15,13 @@ object Routes {
     const val CREATOR = "creator/{name}"
     const val NICHE = "niche/{id}"
     const val LOCAL = "local/{uri}"
+    const val PLAYLISTS = "playlists"
+    const val PLAYLIST_EDIT = "playlist/{id}"
 
-    val topLevel = setOf(HOME, DISCOVER, DOWNLOADS, ACCOUNT)
+    val topLevel = setOf(HOME, DISCOVER, PLAYLISTS, DOWNLOADS, ACCOUNT)
+
+    /** Editor for playlist [id], or a new one when null. */
+    fun playlistEditor(id: String?) = "playlist/${Uri.encode(id ?: "new")}"
 
     fun feed(key: FeedKey) = "feed/${Uri.encode(key.encode())}"
     fun viewer(key: FeedKey, index: Int) = "viewer/${Uri.encode(key.encode())}/$index"
@@ -28,6 +33,6 @@ object Routes {
         is LinkTarget.Watch -> viewer(FeedKey.Single(target.id), 0)
         is LinkTarget.Creator -> creator(target.username)
         is LinkTarget.Niche -> niche(target.id)
-        is LinkTarget.Search -> feed(FeedKey.Search(target.query))
+        is LinkTarget.Search -> feed(FeedKey.Tag(target.query))
     }
 }

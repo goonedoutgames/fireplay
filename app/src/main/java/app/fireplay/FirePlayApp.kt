@@ -7,6 +7,7 @@ import app.fireplay.auth.AuthInterceptor
 import app.fireplay.auth.AuthManager
 import app.fireplay.auth.UserAgentInterceptor
 import app.fireplay.data.DownloadRepository
+import app.fireplay.data.PlaylistRepository
 import app.fireplay.data.SettingsRepository
 import app.fireplay.feed.FeedRegistry
 import app.fireplay.player.PlaybackFactory
@@ -23,6 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -43,6 +46,8 @@ class AppContainer(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 50L * 1024 * 1024))
+        .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 24 })
+        .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
         .build()
 
     val auth = AuthManager(context, baseHttp, json)
@@ -54,9 +59,10 @@ class AppContainer(context: Context) {
 
     val api = RedGifsApi(apiHttp, json)
     val settings = SettingsRepository(context)
-    val downloads = DownloadRepository(context, json, userAgent)
+    val downloads = DownloadRepository(context, json, userAgent, baseHttp)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val feeds = FeedRegistry(api, settings)
+    val playlists = PlaylistRepository(context, json)
+    val feeds = FeedRegistry(api, settings, playlists)
     val playback = PlaybackFactory(context, apiHttp, api)
 }
 
@@ -67,6 +73,8 @@ class FirePlayApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Start the token + first Trending page while the UI is still inflating.
+        container.feeds.get(app.fireplay.feed.FeedKey.Trending)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -76,7 +84,7 @@ class FirePlayApp : Application(), SingletonImageLoader.Factory {
             .diskCache {
                 DiskCache.Builder().directory(context.cacheDir.resolve("images")).maxSizeBytes(200L * 1024 * 1024).build()
             }
-            .crossfade(true)
+            .crossfade(120)
             .build()
 }
 

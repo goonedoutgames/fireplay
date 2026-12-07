@@ -2,11 +2,13 @@
 
 An unofficial, sideloadable Android client for RedGIFs, which also opens RedGIFs links.
 
-- **Browse and scroll:** the Trending feed as a masonry grid, or full-screen vertical swiping with autoplay and looping.
+- **Browse and scroll:** the Trending feed as a masonry grid, or full-screen vertical swiping. The clips either side of the current one are already buffered, so the next one starts as you swipe.
+- **Playback controls:** Loop (a clip repeats until you swipe) or Autoplay (moves on after 1–3 plays, or once 15/30/60 s have played), Shuffle, speed, a drag-to-seek bar, and an Info sheet with the full description, stats, tags and niches. Tap pauses, double-tap likes, long-press hides the controls.
+- **Playlists:** build your own feed from tags, creators and niches to include, tags and creators to exclude, an order (Trending, Top, Top week/month, Newest, Random) and filters (length, videos only, sound only, verified). Play it with Autoplay or Loop, or browse it as a grid.
 - **Discover:** search with live suggestions, trending tags, trending and searchable niches, creator profiles, and sort orders.
 - **Sign in:** with your RedGIFs account. This unlocks *For you*, *Liked*, liking (tap the heart or double-tap the video) and following creators.
 - **Link handler:** opens `redgifs.com/watch/…`, `/ifr/…`, `/users/…`, `/niches/…`, `/gifs/<tag>`, `media.redgifs.com/<Name>.mp4`, `i.redgifs.com/i/…` and links shared as text ("Share → FirePlay").
-- **Downloads:** saves the MP4 to `Downloads/FirePlay` through Android's DownloadManager. You can play, share and delete files in the app.
+- **Downloads:** pick HD or SD (with file sizes), and the MP4 is saved to `Downloads/FirePlay` through Android's DownloadManager. Progress shows on the Save button and the Downloads tab. From the tab you can play, open with another app, share, retry, or delete files.
 
 Requires Android 8.0 (API 26) or newer.
 
@@ -28,7 +30,8 @@ On Android 11 and older, Android asks which app to use the first time you tap a 
 | --- | --- |
 | Anonymous access | `GET api.redgifs.com/v2/auth/temporary` issues a "device" token. The API **binds it to the client IP and User-Agent** and rejects a mismatch with `401 WrongSender`. FirePlay sends a fixed User-Agent and fetches a new token when this happens (for example after switching between Wi-Fi and mobile data). See `auth/AuthManager.kt` and `auth/AuthInterceptor.kt`. |
 | Sign in | redgifs.com signs in through Kinde OAuth (`auth2.redgifs.com`) with a captcha. FirePlay shows the real login page in a WebView and keeps the bearer the site sends to the API afterwards (a Kinde `id_token`). It refreshes that token through Kinde's token endpoint, using the WebView's cookies. If the refresh fails, FirePlay falls back to anonymous access. |
-| Playback | When a clip has `hls: true`, FirePlay streams `api.redgifs.com/v2/gifs/{id}/{sd,hd}.m3u8` (fMP4 segments on `media.redgifs.com`) through Media3/ExoPlayer, sending the bearer. If that fails it falls back to the progressive MP4. Media goes through a 512 MB disk cache. |
+| Playback | FirePlay plays the progressive MP4 on `media.redgifs.com` (`urls.hd` / `urls.sd`). It needs no auth and starts after one request. The HLS route (`api.redgifs.com/v2/gifs/{id}/{sd,hd}.m3u8`) costs an authenticated manifest request, then ~2 MB segments, so it is only the last fallback after the other MP4 quality. Each visible page and its neighbours get a player from a small pool, so the next clip is buffered before you swipe. Media goes through a 768 MB disk cache. |
+| Tags | `v2/gifs/search?search_text=` is a loose text search: only ~5% of its results for "Blonde" carry that tag. Tag pages and playlists use `v2/gifs/search?tags=` instead, which matches the tag exactly (`tags=A,B` ranks clips with every tag first). Playlists also re-check tags on the device. |
 | Downloads | Every clip still has a progressive MP4 (`urls.hd` / `urls.sd`) that needs no auth, so FirePlay downloads that file instead of remuxing HLS. |
 
 ## Build
@@ -40,6 +43,14 @@ On Android 11 and older, Android asks which app to use the first time you tap a 
 ```
 
 You need JDK 17+ and the Android SDK (platform 35). Point `ANDROID_HOME` or `local.properties` at the SDK.
+
+### Releasing
+
+The version lives in one place: `fireplay.version` in `gradle.properties` (semver, `MAJOR.MINOR.PATCH`, optionally `-beta.1`). `versionCode` is derived from it as `MAJOR*10000 + MINOR*100 + PATCH`.
+
+1. Bump `fireplay.version` and commit to `main`.
+2. Tag the commit with the same version and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. CI checks that the tag matches, runs tests and lint, builds the signed release APK and publishes a GitHub Release with `FirePlay-v0.2.0.apk` and its SHA-256. Versions with a `-` suffix are published as pre-releases.
 
 ### Release signing
 
@@ -56,8 +67,9 @@ To keep a stable signature:
 app/src/main/java/app/fireplay/
   api/        RedGifsApi (OkHttp + kotlinx.serialization), models
   auth/       AuthManager (temp + user tokens), interceptors, JWT, login JS bridge
-  data/       settings (DataStore), downloads (DownloadManager)
-  feed/       FeedKey + FeedController: paging shared by grid and swipe viewer
+  data/       settings (DataStore), downloads (DownloadManager), playlists
+  feed/       FeedKey + FeedController: paging shared by grid and swipe viewer;
+              PlaylistSource turns a playlist's rules into a paged feed
   link/       LinkParser (URL -> screen), "open by default" helpers
   player/     ExoPlayer factory: HLS/MP4, auth'd data source, cache
   ui/         Compose screens: Home, Discover, Feed, Viewer, Creator, Niche,

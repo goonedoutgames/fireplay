@@ -2,9 +2,19 @@ package app.fireplay.ui
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.unit.dp
+import app.fireplay.ui.components.rememberContainer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
@@ -38,6 +48,8 @@ import app.fireplay.ui.screens.HomeScreen
 import app.fireplay.ui.screens.LocalPlayerScreen
 import app.fireplay.ui.screens.LoginScreen
 import app.fireplay.ui.screens.NicheScreen
+import app.fireplay.ui.screens.PlaylistEditorScreen
+import app.fireplay.ui.screens.PlaylistsScreen
 import app.fireplay.ui.screens.ViewerScreen
 import kotlinx.coroutines.flow.Flow
 
@@ -46,6 +58,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.HOME, "Home", Icons.Filled.Whatshot),
     Tab(Routes.DISCOVER, "Discover", Icons.Filled.Explore),
+    Tab(Routes.PLAYLISTS, "Playlists", Icons.AutoMirrored.Filled.PlaylistPlay),
     Tab(Routes.DOWNLOADS, "Downloads", Icons.Filled.Download),
     Tab(Routes.ACCOUNT, "Account", Icons.Filled.AccountCircle),
 )
@@ -59,8 +72,10 @@ class Navigator(private val nav: NavHostController) {
     fun creator(name: String) = open(Routes.creator(name))
     fun niche(id: String) = open(Routes.niche(id))
     fun search(query: String) = feed(FeedKey.Search(query))
+    fun tag(name: String) = feed(FeedKey.Tag(name))
     fun login() = open(Routes.LOGIN)
     fun local(uri: Uri) = open(Routes.local(uri))
+    fun playlistEditor(id: String?) = open(Routes.playlistEditor(id))
 }
 
 @Composable
@@ -77,10 +92,17 @@ fun FirePlayRoot(links: Flow<LinkTarget>, onLinkConsumed: () -> Unit) {
         }
     }
 
+    val container = rememberContainer()
+    val downloads by container.downloads.items.collectAsState()
+    val activeDownloads = downloads.count { it.active }
+
     Scaffold(
+        // Screens draw their own TopAppBar, which already pads for the status bar.
+        // Letting the Scaffold pad the top as well left a blank band above it.
+        contentWindowInsets = WindowInsets.navigationBars,
         bottomBar = {
             if (route in Routes.topLevel) {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
@@ -91,8 +113,21 @@ fun FirePlayRoot(links: Flow<LinkTarget>, onLinkConsumed: () -> Unit) {
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            icon = {
+                                if (tab.route == Routes.DOWNLOADS && activeDownloads > 0) {
+                                    BadgedBox(badge = { Badge { Text("$activeDownloads") } }) {
+                                        Icon(tab.icon, contentDescription = tab.label)
+                                    }
+                                } else {
+                                    Icon(tab.icon, contentDescription = tab.label)
+                                }
+                            },
                             label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            ),
                         )
                     }
                 }
@@ -107,6 +142,10 @@ fun FirePlayRoot(links: Flow<LinkTarget>, onLinkConsumed: () -> Unit) {
                 composable(Routes.DISCOVER) { DiscoverScreen(navigator) }
                 composable(Routes.DOWNLOADS) { DownloadsScreen(navigator) }
                 composable(Routes.ACCOUNT) { AccountScreen(navigator) }
+                composable(Routes.PLAYLISTS) { PlaylistsScreen(navigator) }
+                composable(Routes.PLAYLIST_EDIT, listOf(navArgument("id") { type = NavType.StringType })) {
+                    PlaylistEditorScreen(it.arguments?.getString("id")?.takeIf { id -> id != "new" }, navigator)
+                }
                 composable(Routes.LOGIN) { LoginScreen(navigator) }
                 composable(Routes.FEED, listOf(navArgument("key") { type = NavType.StringType })) {
                     val key = FeedKey.decode(it.arguments?.getString("key").orEmpty()) ?: FeedKey.Trending

@@ -47,8 +47,10 @@ import kotlinx.coroutines.withContext
  * captcha, so a native form isn't practical) and captures the user token the
  * site then sends to the API.
  */
+// Lint can't see through remember { } that LoginBridge's methods carry
+// @JavascriptInterface (they do), and reports the bridge as an unannotated T.
+@SuppressLint("JavascriptInterface", "SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LoginScreen(nav: Navigator) {
     val c = rememberContainer()
@@ -71,7 +73,7 @@ fun LoginScreen(nav: Navigator) {
         }
     }
 
-    val bridge = remember {
+    val bridge: LoginBridge = remember {
         LoginBridge(
             onUserToken = { token -> scope.launch { complete(token) } },
             onRefreshToken = { r ->

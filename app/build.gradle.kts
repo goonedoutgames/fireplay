@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
@@ -10,6 +11,13 @@ plugins {
 // Optional release signing: create keystore.properties (git-ignored) with
 // storeFile, storePassword, keyAlias, keyPassword. Without it, release builds
 // fall back to the debug key so the APK is still sideloadable.
+// Single source of truth for the version: `fireplay.version` in gradle.properties.
+val appVersion: String = providers.gradleProperty("fireplay.version").get()
+val semver = Regex("""(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?""").matchEntire(appVersion)
+    ?: error("fireplay.version must be semver (MAJOR.MINOR.PATCH), got '$appVersion'")
+val (vMajor, vMinor, vPatch) = semver.destructured.toList().map(String::toInt)
+require(vMinor < 100 && vPatch < 100) { "MINOR and PATCH must be below 100 for versionCode" }
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -23,8 +31,8 @@ android {
         applicationId = "app.fireplay"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = vMajor * 10_000 + vMinor * 100 + vPatch
+        versionName = appVersion
     }
 
     signingConfigs {
@@ -55,15 +63,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -78,6 +89,7 @@ dependencies {
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)

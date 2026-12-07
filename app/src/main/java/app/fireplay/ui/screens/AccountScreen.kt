@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.fireplay.BuildConfig
+import app.fireplay.data.PlayMode
 import app.fireplay.feed.FeedKey
 import app.fireplay.link.LinkHandling
 import app.fireplay.ui.Navigator
@@ -76,7 +77,7 @@ fun AccountScreen(nav: Navigator) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Account") })
+        TopAppBar(title = { Text("Account", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Card(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +155,14 @@ fun AccountScreen(nav: Navigator) {
             )
 
             SectionHeader("Playback")
-            ToggleRow("Stream in HD", "Uses more data", settings.hdPlayback) { scope.launch { c.settings.setHdPlayback(it) } }
+            ToggleRow(
+                "Autoplay next clip",
+                if (settings.playMode == PlayMode.AUTO) "Moves on after ${settings.advanceRule.label}. Change it from the player's ⚙ menu."
+                else "Off: clips loop until you swipe",
+                settings.playMode == PlayMode.AUTO,
+            ) { scope.launch { c.settings.setPlayMode(if (it) PlayMode.AUTO else PlayMode.LOOP) } }
+            ToggleRow("Shuffle", "Play feeds in random order", settings.shuffle) { scope.launch { c.settings.setShuffle(it) } }
+            ToggleRow("Stream in HD", "Sharper, uses about 5× the data", settings.hdPlayback) { scope.launch { c.settings.setHdPlayback(it) } }
             ToggleRow("Start muted", null, settings.startMuted) { scope.launch { c.settings.setStartMuted(it) } }
             ToggleRow("Hide sponsored posts", null, settings.hideSponsored) {
                 scope.launch { c.settings.setHideSponsored(it) }
@@ -164,7 +172,10 @@ fun AccountScreen(nav: Navigator) {
             }
 
             SectionHeader("Downloads")
-            ToggleRow("Download in HD", "Otherwise the smaller mobile version", settings.hdDownloads) {
+            ToggleRow("Ask for quality when saving", "Shows HD and SD with file sizes", settings.askDownloadQuality) {
+                scope.launch { c.settings.setAskDownloadQuality(it) }
+            }
+            ToggleRow("Download in HD", "Default quality. Otherwise the smaller mobile version", settings.hdDownloads) {
                 scope.launch { c.settings.setHdDownloads(it) }
             }
 

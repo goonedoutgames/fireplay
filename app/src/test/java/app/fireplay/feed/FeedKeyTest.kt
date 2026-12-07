@@ -17,6 +17,8 @@ class FeedKeyTest {
             FeedKey.Creator("someone", CreatorOrder.TOP),
             FeedKey.Niche("amateur-girls", NicheOrder.HOT),
             FeedKey.Single("dampsneakyllama"),
+            FeedKey.Playlist("3f2a-uuid"),
+            FeedKey.Tag("Big Tits", SearchOrder.TOP),
         ).forEach { assertEquals(it, FeedKey.decode(it.encode())) }
     }
 

@@ -37,6 +37,8 @@ data class Gif(
     val verified: Boolean = false,
     /** Non-null on sponsored items. */
     val cta: Cta? = null,
+    /** Average frame colour, e.g. "#2A1B14". Used as an instant placeholder. */
+    val avgColor: String? = null,
 ) {
     val isImage: Boolean
         get() = type == 2 || urls.hd?.substringBefore('?')?.endsWith(".jpg") == true
@@ -56,7 +58,7 @@ data class Cta(val text: String? = null, val link: String? = null)
 
 @Serializable
 data class Creator(
-    val username: String,
+    val username: String = "",
     val name: String? = null,
     val description: String? = null,
     val profileImageUrl: String? = null,
@@ -134,7 +136,7 @@ data class TemporaryToken(
 /** Subset of /v1/me. */
 @Serializable
 data class Me(
-    val username: String,
+    val username: String = "",
     val name: String? = null,
     val profileImageUrl: String? = null,
 )
@@ -165,11 +167,15 @@ enum class CreatorOrder(val api: String, val label: String) {
     OLDEST("oldest", "Oldest"),
 }
 
+/**
+ * Orders for niche feeds. The API's error text lists "trending" as valid, but
+ * /v2/niches/{id}/gifs rejects it with 400 BadOrder, so it is not offered.
+ */
 enum class NicheOrder(val api: String, val label: String) {
-    TRENDING("trending", "Trending"),
     HOT("hot", "Hot"),
-    LATEST("latest", "Latest"),
     BEST("best", "Best"),
+    LATEST("latest", "Latest"),
+    OLDEST("oldest", "Oldest"),
 }
 
 class ApiException(

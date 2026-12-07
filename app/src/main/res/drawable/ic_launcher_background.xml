@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FirePlay tile: dark plum gradient with a warm halo behind the flame (from FirePlay-logo.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="256" android:startY="0"
+                android:endX="256" android:endY="512">
+                <item android:offset="0" android:color="#FF1B0A1A" />
+                <item android:offset="1" android:color="#FF0B0510" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial"
+                android:centerX="256" android:centerY="399.4"
+                android:gradientRadius="281.6">
+                <item android:offset="0" android:color="#8CFF4D2E" />
+                <item android:offset="1" android:color="#00FF2D6F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

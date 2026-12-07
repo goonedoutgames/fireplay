@@ -23,9 +23,10 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,7 +43,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,10 +60,13 @@ import app.fireplay.feed.FeedController
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+private const val ApiPageSize = app.fireplay.api.RedGifsApi.PAGE_SIZE
+
 /**
  * Two-column masonry grid of thumbnails for a [FeedController], with infinite
  * scroll, pull-to-refresh and error/sign-in states. [header] spans both columns.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GifGrid(
     controller: FeedController,
@@ -74,6 +84,19 @@ fun GifGrid(
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
             .collect { controller.onVisible(it) }
+    }
+
+    // Fetch thumbnails for each new page to disk ahead of scrolling, so tiles
+    // further down appear without a visible load.
+    val context = LocalContext.current
+    LaunchedEffect(controller, state.items.size) {
+        val loader = SingletonImageLoader.get(context)
+        state.items.takeLast(ApiPageSize).forEach { g ->
+            val url = g.urls.thumbnail ?: g.urls.poster ?: return@forEach
+            loader.enqueue(
+                ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).build(),
+            )
+        }
     }
 
     var refreshing by remember { mutableStateOf(false) }
@@ -129,8 +152,9 @@ fun GifThumb(gif: Gif, blur: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .aspectRatio(ratio)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clip(RoundedCornerShape(14.dp))
+            // The clip's average colour shows instantly while the image loads.
+            .background(parseColor(gif.avgColor)?.copy(alpha = 1f) ?: MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick),
     ) {
         AsyncImage(
@@ -139,15 +163,18 @@ fun GifThumb(gif: Gif, blur: Boolean, onClick: () -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().then(if (blur) Modifier.blur(24.dp) else Modifier),
         )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+        )
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.45f))
-                .padding(horizontal = 6.dp, vertical = 3.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 gif.userName ?: "",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -156,9 +183,15 @@ fun GifThumb(gif: Gif, blur: Boolean, onClick: () -> Unit) {
             if (gif.isImage) {
                 Icon(Icons.Filled.Image, null, tint = Color.White, modifier = Modifier.size(14.dp))
             } else {
-                if (gif.hasAudio) Icon(Icons.Filled.VolumeUp, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                formatDuration(gif.duration)?.let {
-                    Text(" $it", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (gif.hasAudio) Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                    formatDuration(gif.duration)?.let {
+                        Text(" $it", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    }
                 }
             }
         }

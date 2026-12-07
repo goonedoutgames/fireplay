@@ -2,8 +2,10 @@ package app.fireplay.player
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
@@ -20,8 +22,12 @@ import okhttp3.OkHttpClient
 import java.io.File
 
 /**
- * Builds players that stream through the app's OkHttp client, so HLS manifests
- * on api.redgifs.com get the bearer token, and share an on-disk media cache.
+ * Builds players that stream through the app's OkHttp client and share an
+ * on-disk media cache, so a looping clip is read from disk after its first play.
+ *
+ * Clips play from the progressive MP4 on media.redgifs.com. It needs no auth and
+ * starts after one request, while the HLS route costs an authenticated manifest
+ * request to the API and then ~2 MB segments. HLS is kept as the last fallback.
  */
 @OptIn(UnstableApi::class)
 class PlaybackFactory(
@@ -50,27 +56,69 @@ class PlaybackFactory(
     fun newPlayer(): ExoPlayer = ExoPlayer.Builder(appContext)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
         .setLoadControl(
-            // Short clips: start fast, don't buffer minutes ahead.
+            // Short clips: start on the first quarter second, and keep preloaded
+            // neighbours from buffering whole files.
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(2_500, 20_000, 500, 1_000)
+                .setBufferDurationsMs(2_000, 12_000, 250, 750)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build(),
         )
+        .setHandleAudioBecomingNoisy(true)
         .build()
-
-    /** HLS when the API offers it, otherwise (or as fallback) the progressive MP4. */
-    fun mediaItem(gif: Gif, hd: Boolean, forceProgressive: Boolean = false): MediaItem? {
-        if (gif.hls && !forceProgressive) {
-            return MediaItem.Builder()
-                .setMediaId(gif.id)
-                .setUri(api.hlsUrl(gif.id, hd))
-                .setMimeType(MimeTypes.APPLICATION_M3U8)
-                .build()
+        .apply {
+            repeatMode = Player.REPEAT_MODE_ONE
+            videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         }
-        val url = (if (hd) gif.urls.hd ?: gif.urls.sd else gif.urls.sd ?: gif.urls.hd) ?: return null
-        return MediaItem.Builder().setMediaId(gif.id).setUri(url).build()
+
+    /**
+     * The source to try on [attempt] (0, 1, 2...): the preferred MP4, then the
+     * other quality, then HLS. Null when there is nothing left to try.
+     */
+    fun mediaItem(gif: Gif, hd: Boolean, attempt: Int = 0): MediaItem? {
+        val first = if (hd) gif.urls.hd else gif.urls.sd
+        val second = if (hd) gif.urls.sd else gif.urls.hd
+        val candidates = buildList {
+            first?.let { add(it to null) }
+            second?.let { add(it to null) }
+            if (gif.hls) add(api.hlsUrl(gif.id, hd) to MimeTypes.APPLICATION_M3U8)
+        }.distinctBy { it.first }
+        val (url, mime) = candidates.getOrNull(attempt) ?: return null
+        return MediaItem.Builder()
+            .setMediaId(gif.id)
+            .setUri(url)
+            .apply { mime?.let(::setMimeType) }
+            .build()
     }
 
     companion object {
-        private const val MEDIA_CACHE_BYTES = 512L * 1024 * 1024
+        private const val MEDIA_CACHE_BYTES = 768L * 1024 * 1024
+    }
+}
+
+/**
+ * Reuses a handful of players for the swipe viewer: the visible page and the
+ * pages either side each hold one, so the next clip is already buffered when
+ * the user swipes.
+ */
+@OptIn(UnstableApi::class)
+class PlayerPool(private val factory: PlaybackFactory) {
+    private val idle = ArrayDeque<ExoPlayer>()
+    private val all = mutableListOf<ExoPlayer>()
+
+    fun acquire(): ExoPlayer = idle.removeFirstOrNull() ?: factory.newPlayer().also { all += it }
+
+    fun recycle(player: ExoPlayer) {
+        player.playWhenReady = false
+        player.stop()
+        player.clearMediaItems()
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.clearVideoSurface()
+        if (player !in idle) idle.addLast(player)
+    }
+
+    fun releaseAll() {
+        all.forEach { it.release() }
+        all.clear()
+        idle.clear()
     }
 }

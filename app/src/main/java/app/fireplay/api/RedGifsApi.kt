@@ -44,6 +44,21 @@ class RedGifsApi(
         "search_text" to query, "order" to order.api, "page" to page, "count" to count,
     )
 
+    /**
+     * Clips that carry exactly [tags] (case-insensitive). With several tags,
+     * clips having all of them rank first. Unlike [search], which also matches
+     * descriptions and related words, every result has the first tag.
+     */
+    suspend fun tagGifs(
+        tags: List<String>,
+        order: SearchOrder,
+        page: Int,
+        count: Int = PAGE_SIZE,
+    ): GifsPage = get(
+        GifsPage.serializer(), "v2/gifs/search",
+        "tags" to tags.joinToString(","), "order" to order.api, "page" to page, "count" to count,
+    )
+
     suspend fun creatorGifs(
         username: String,
         order: CreatorOrder,

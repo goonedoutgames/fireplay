@@ -21,3 +21,9 @@ fun formatDuration(seconds: Double?): String? {
     val s = seconds.roundToInt()
     return "%d:%02d".format(s / 60, s % 60)
 }
+
+/** "#2A1B14" -> Color, or null when missing or malformed. */
+fun parseColor(hex: String?): androidx.compose.ui.graphics.Color? {
+    if (hex.isNullOrBlank()) return null
+    return runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+}

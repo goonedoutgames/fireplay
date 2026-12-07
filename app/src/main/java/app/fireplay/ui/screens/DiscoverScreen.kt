@@ -1,7 +1,7 @@
 package app.fireplay.ui.screens
 
-import androidx.compose.foundation.ExperimentalLayoutApi
-import androidx.compose.foundation.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,7 +141,7 @@ fun DiscoverScreen(nav: Navigator) {
                             when {
                                 isCreator -> nav.creator(s.id ?: s.text)
                                 isNiche -> nav.niche(s.id ?: s.text.lowercase().replace(' ', '-'))
-                                else -> nav.search(s.text)
+                                else -> nav.tag(s.text)
                             }
                         },
                     )
@@ -182,7 +182,7 @@ fun DiscoverScreen(nav: Navigator) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             tags.forEach { t ->
-                                AssistChip(onClick = { nav.search(t.name) }, label = { Text(t.name) })
+                                AssistChip(onClick = { nav.tag(t.name) }, label = { Text(t.name) })
                             }
                         }
                     }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FirePlay flame mark for in-app use (from FirePlay-logo.svg), cropped to the flame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="31.4dp"
+    android:viewportWidth="292"
+    android:viewportHeight="382">
+    <group android:translateX="-110" android:translateY="-64">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M256,64C272,126 366,166 386,268C402,352 344,434 256,446C168,434 110,352 126,268C136,216 172,194 192,154C202,186 220,202 238,206C232,156 240,106 256,64Z M221,262L221,362A11,11 0 0,0 237.53,371.51L323.53,321.51A11,11 0 0,0 323.53,302.49L237.53,252.49A11,11 0 0,0 221,262Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear"
+                    android:startX="256" android:startY="446"
+                    android:endX="256" android:endY="64">
+                    <item android:offset="0" android:color="#FFFFC21A" />
+                    <item android:offset="0.4" android:color="#FFFF7A1A" />
+                    <item android:offset="0.75" android:color="#FFFF3B4E" />
+                    <item android:offset="1" android:color="#FFFF2D8A" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M256,214C266,252 322,280 334,336C342,384 306,426 256,434C206,426 170,384 178,336C186,300 214,286 232,262C240,282 248,288 256,288C252,262 252,240 256,214Z M221,262L221,362A11,11 0 0,0 237.53,371.51L323.53,321.51A11,11 0 0,0 323.53,302.49L237.53,252.49A11,11 0 0,0 221,262Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear"
+                    android:startX="256" android:startY="434"
+                    android:endX="256" android:endY="214">
+                    <item android:offset="0" android:color="#F2FFF2A8" />
+                    <item android:offset="1" android:color="#00FFB020" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
