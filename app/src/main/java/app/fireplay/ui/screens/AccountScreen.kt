@@ -1,0 +1,200 @@
+package app.fireplay.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Recommend
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.fireplay.BuildConfig
+import app.fireplay.feed.FeedKey
+import app.fireplay.link.LinkHandling
+import app.fireplay.ui.Navigator
+import app.fireplay.ui.components.currentSettings
+import app.fireplay.ui.components.rememberContainer
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountScreen(nav: Navigator) {
+    val c = rememberContainer()
+    val context = LocalContext.current
+    val session by c.auth.session.collectAsState()
+    val settings = currentSettings()
+    val scope = rememberCoroutineScope()
+    var linkDomains by remember { mutableStateOf(LinkHandling.enabledDomains(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkDomains = LinkHandling.enabledDomains(context) }
+
+    // Fill in the username if the session was captured before /v1/me succeeded.
+    LaunchedEffect(session?.token) {
+        if (session != null && session?.username == null) {
+            withContext(Dispatchers.IO) { runCatching { c.api.me() }.getOrNull() }?.let(c.auth::updateProfile)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Account") })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val s = session
+                    if (s?.avatarUrl != null) {
+                        AsyncImage(s.avatarUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(CircleShape))
+                    } else {
+                        Icon(Icons.Filled.AccountCircle, null, modifier = Modifier.size(56.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                s == null -> "Not signed in"
+                                s.username != null -> "@${s.username}"
+                                else -> "Signed in"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            if (s == null) "Browsing anonymously" else "Likes, follows and For You are available",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (s == null) Button(onClick = nav::login) { Text("Sign in") }
+                }
+            }
+
+            if (session != null) {
+                ListItem(
+                    headlineContent = { Text("For you") },
+                    leadingContent = { Icon(Icons.Filled.Recommend, null) },
+                    modifier = Modifier.clickable { nav.feed(FeedKey.ForYou) },
+                )
+                ListItem(
+                    headlineContent = { Text("Liked") },
+                    leadingContent = { Icon(Icons.Filled.Favorite, null) },
+                    modifier = Modifier.clickable { nav.feed(FeedKey.Liked) },
+                )
+                session?.username?.let { u ->
+                    ListItem(
+                        headlineContent = { Text("My profile") },
+                        leadingContent = { Icon(Icons.Filled.Person, null) },
+                        modifier = Modifier.clickable { nav.creator(u) },
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("Sign out") },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
+                    modifier = Modifier.clickable {
+                        c.auth.signOut()
+                        c.feeds.invalidateUserFeeds()
+                    },
+                )
+                HorizontalDivider()
+            }
+
+            SectionHeader("Link handling")
+            val domains = linkDomains
+            ListItem(
+                headlineContent = { Text("Open RedGIFs links in FirePlay") },
+                supportingContent = {
+                    Text(
+                        when {
+                            domains == null -> "Android will offer FirePlay when you tap a RedGIFs link."
+                            domains.containsAll(listOf("redgifs.com", "www.redgifs.com")) ->
+                                "Enabled for ${domains.size} of ${LinkHandling.DOMAINS.size} RedGIFs domains. Tap to review."
+                            else -> "Not enabled yet. Tap, choose \"Add link\" and tick all redgifs.com entries."
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Link, null) },
+                modifier = Modifier.clickable { LinkHandling.openSettings(context) },
+            )
+
+            SectionHeader("Playback")
+            ToggleRow("Stream in HD", "Uses more data", settings.hdPlayback) { scope.launch { c.settings.setHdPlayback(it) } }
+            ToggleRow("Start muted", null, settings.startMuted) { scope.launch { c.settings.setStartMuted(it) } }
+            ToggleRow("Hide sponsored posts", null, settings.hideSponsored) {
+                scope.launch { c.settings.setHideSponsored(it) }
+            }
+            ToggleRow("Blur thumbnails", "Handy in public", settings.blurThumbnails) {
+                scope.launch { c.settings.setBlurThumbnails(it) }
+            }
+
+            SectionHeader("Downloads")
+            ToggleRow("Download in HD", "Otherwise the smaller mobile version", settings.hdDownloads) {
+                scope.launch { c.settings.setHdDownloads(it) }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "FirePlay ${BuildConfig.VERSION_NAME} · unofficial client, not affiliated with RedGIFs",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        modifier = Modifier.clickable { onChange(!checked) },
+    )
+}
