@@ -22,6 +22,19 @@ sealed interface FeedKey {
     /** A user-built playlist, by id. */
     data class Playlist(val id: String) : FeedKey
 
+    /** Where an action happened, in the API's terms (the "source" of likes and follows). */
+    val apiSource: String
+        get() = when (this) {
+            Trending -> "trending"
+            ForYou -> "for-you"
+            Liked -> "favourites"
+            is Search, is Tag -> "search-gifs"
+            is Creator -> "profile"
+            is Niche -> "niche"
+            is Single -> "direct"
+            is Playlist -> "other"
+        }
+
     fun encode(): String = when (this) {
         Trending -> "trending"
         ForYou -> "foryou"

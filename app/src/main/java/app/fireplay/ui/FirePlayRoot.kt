@@ -51,6 +51,7 @@ import app.fireplay.ui.screens.NicheScreen
 import app.fireplay.ui.screens.PlaylistEditorScreen
 import app.fireplay.ui.screens.PlaylistsScreen
 import app.fireplay.ui.screens.ViewerScreen
+import app.fireplay.ui.components.UpdatePrompt
 import kotlinx.coroutines.flow.Flow
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -173,4 +174,5 @@ fun FirePlayRoot(links: Flow<LinkTarget>, onLinkConsumed: () -> Unit) {
             }
         }
     }
+    UpdatePrompt()
 }

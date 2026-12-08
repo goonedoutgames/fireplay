@@ -197,6 +197,7 @@ fun PlaylistEditorScreen(id: String?, nav: Navigator) {
                 valueRange = 0f..DURATION_CAP,
             )
             ToggleLine("Videos only", "Skip still images", p.videosOnly) { p = p.copy(videosOnly = it) }
+            ToggleLine("Vertical only", "Skip landscape and square clips", p.verticalOnly) { p = p.copy(verticalOnly = it) }
             ToggleLine("With sound only", "Skip silent clips", p.soundOnly) { p = p.copy(soundOnly = it) }
             ToggleLine("Verified creators only", null, p.verifiedOnly) { p = p.copy(verifiedOnly = it) }
 

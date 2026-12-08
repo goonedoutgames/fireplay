@@ -1,6 +1,7 @@
 package app.fireplay.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,9 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
+import app.fireplay.data.UpdateChecker
 import androidx.compose.material.icons.filled.Recommend
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AccountScreen(nav: Navigator) {
     val c = rememberContainer()
@@ -79,7 +83,17 @@ fun AccountScreen(nav: Navigator) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Account", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+            Card(
+                Modifier.fillMaxWidth().padding(16.dp).then(
+                    if (BuildConfig.DEBUG && session != null) Modifier.combinedClickable(onClick = {}, onLongClick = {
+                        // Debug builds: long-press tests the Kinde token refresh.
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { c.auth.forceRefresh() }
+                            android.widget.Toast.makeText(context, if (ok) "Token refreshed" else "Refresh failed", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }) else Modifier,
+                ),
+            ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val s = session
                     if (s?.avatarUrl != null) {
@@ -136,6 +150,9 @@ fun AccountScreen(nav: Navigator) {
                 HorizontalDivider()
             }
 
+            SectionHeader("Your stats")
+            StatsSection(nav)
+
             SectionHeader("Link handling")
             val domains = linkDomains
             ListItem(
@@ -164,6 +181,9 @@ fun AccountScreen(nav: Navigator) {
             ToggleRow("Shuffle", "Play feeds in random order", settings.shuffle) { scope.launch { c.settings.setShuffle(it) } }
             ToggleRow("Stream in HD", "Sharper, uses about 5× the data", settings.hdPlayback) { scope.launch { c.settings.setHdPlayback(it) } }
             ToggleRow("Start muted", null, settings.startMuted) { scope.launch { c.settings.setStartMuted(it) } }
+            ToggleRow("Vertical videos only", "Hide landscape and square clips in every feed", settings.verticalOnly) {
+                scope.launch { c.settings.setVerticalOnly(it); c.feeds.refreshAll() }
+            }
             ToggleRow("Hide sponsored posts", null, settings.hideSponsored) {
                 scope.launch { c.settings.setHideSponsored(it) }
             }
@@ -178,6 +198,27 @@ fun AccountScreen(nav: Navigator) {
             ToggleRow("Download in HD", "Default quality. Otherwise the smaller mobile version", settings.hdDownloads) {
                 scope.launch { c.settings.setHdDownloads(it) }
             }
+
+            SectionHeader("About")
+            var checking by remember { mutableStateOf(false) }
+            var checkResult by remember { mutableStateOf<String?>(null) }
+            ListItem(
+                headlineContent = { Text("Check for updates") },
+                supportingContent = { Text(checkResult ?: "Installed: ${BuildConfig.VERSION_NAME}") },
+                leadingContent = { Icon(Icons.Filled.SystemUpdate, null) },
+                trailingContent = { if (checking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
+                modifier = Modifier.clickable(enabled = !checking) {
+                    checking = true
+                    scope.launch {
+                        checkResult = when (c.updates.check(force = true)) {
+                            UpdateChecker.Result.UPDATE -> "Update available: ${c.updates.available.value?.version ?: ""}"
+                            UpdateChecker.Result.UP_TO_DATE -> "You're on the latest version (${BuildConfig.VERSION_NAME})"
+                            else -> "Couldn't reach GitHub. Try again later."
+                        }
+                        checking = false
+                    }
+                },
+            )
 
             Spacer(Modifier.height(16.dp))
             Text(

@@ -48,6 +48,7 @@ data class Playlist(
     val maxSeconds: Int = 0,
     val videosOnly: Boolean = true,
     val soundOnly: Boolean = false,
+    val verticalOnly: Boolean = false,
     val verifiedOnly: Boolean = false,
     /** Play mode when the playlist is started: autoplay, or loop each clip. */
     val autoplay: Boolean = true,
@@ -71,6 +72,7 @@ data class Playlist(
         if (tagMatch == TagMatch.ALL && tagSet.size > 1 && !gifTags.containsAll(tagSet)) return false
         if (videosOnly && gif.isImage) return false
         if (soundOnly && !gif.hasAudio) return false
+        if (verticalOnly && !gif.isVertical) return false
         if (verifiedOnly && !gif.verified) return false
         val d = gif.duration
         if (d != null && !gif.isImage) {
@@ -94,6 +96,7 @@ data class Playlist(
                 order.label,
                 durationLabel(),
                 "with sound".takeIf { soundOnly },
+                "vertical".takeIf { verticalOnly },
                 "verified".takeIf { verifiedOnly },
                 if (autoplay) "autoplay · ${advanceRule.label}" else "loop",
             ).joinToString(" · "),

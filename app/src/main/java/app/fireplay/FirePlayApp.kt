@@ -9,6 +9,8 @@ import app.fireplay.auth.UserAgentInterceptor
 import app.fireplay.data.DownloadRepository
 import app.fireplay.data.PlaylistRepository
 import app.fireplay.data.SettingsRepository
+import app.fireplay.data.UpdateChecker
+import app.fireplay.data.StatsRepository
 import app.fireplay.feed.FeedRegistry
 import app.fireplay.player.PlaybackFactory
 import coil3.ImageLoader
@@ -22,6 +24,7 @@ import coil3.request.crossfade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
 import okhttp3.ConnectionPool
@@ -64,6 +67,8 @@ class AppContainer(context: Context) {
     val playlists = PlaylistRepository(context, json)
     val feeds = FeedRegistry(api, settings, playlists)
     val playback = PlaybackFactory(context, apiHttp, api)
+    val stats = StatsRepository(context, json)
+    val updates = UpdateChecker(context, baseHttp, json, BuildConfig.VERSION_NAME)
 }
 
 class FirePlayApp : Application(), SingletonImageLoader.Factory {
@@ -75,6 +80,7 @@ class FirePlayApp : Application(), SingletonImageLoader.Factory {
         container = AppContainer(this)
         // Start the token + first Trending page while the UI is still inflating.
         container.feeds.get(app.fireplay.feed.FeedKey.Trending)
+        container.appScope.launch { container.updates.check() }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

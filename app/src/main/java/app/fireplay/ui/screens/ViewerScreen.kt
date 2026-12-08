@@ -124,7 +124,7 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     val snackbar = remember { SnackbarHostState() }
 
     val pool = remember { PlayerPool(c.playback) }
-    DisposableEffect(pool) { onDispose { pool.releaseAll() } }
+    DisposableEffect(pool) { onDispose { pool.releaseAll(); c.stats.endSession() } }
 
     var muted by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { muted = c.settings.settings.first().startMuted }
@@ -205,6 +205,7 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
             controller.onVisible(page)
+            if (order.isNotEmpty()) c.stats.clipViewed()
             userPaused = false
         }
     }
@@ -245,6 +246,7 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
             return
         }
         if (c.downloads.enqueue(gif, hd)) {
+            c.stats.downloaded()
             notify("Saving ${if (hd) "HD" else "SD"} to Downloads/${DownloadRepository.FOLDER}…")
         } else {
             notify("This post has no downloadable file")
@@ -278,10 +280,11 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         if (onlyLike && liked[gif.id] == true) return
         liked[gif.id] = now
         scope.launch {
-            runCatching { if (now) c.api.like(gif.id) else c.api.unlike(gif.id) }
+            runCatching { if (now) c.api.like(gif.id, key.apiSource) else c.api.unlike(gif.id) }
+                .onSuccess { if (now) c.stats.liked() }
                 .onFailure {
                     liked[gif.id] = !now
-                    notify("Couldn't update like")
+                    notify("Couldn't update like: ${it.message ?: it.javaClass.simpleName}")
                 }
         }
     }
@@ -446,6 +449,7 @@ private fun ClipPage(
     val doubleTap by rememberUpdatedState(onDoubleTap)
     val longPress by rememberUpdatedState(onLongPress)
     val finished by rememberUpdatedState(onFinished)
+    val stats = rememberContainer().stats
     var firstFrame by remember(gif.id) { mutableStateOf(false) }
 
     val player: ExoPlayer? = if (gif.isImage) null else remember(gif.id) { pool.acquire() }
@@ -472,6 +476,13 @@ private fun ClipPage(
                 override fun onRenderedFirstFrame() {
                     firstFrame = true
                 }
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) stats.looped()
+                }
             }
             player.addListener(l)
             onDispose { player.removeListener(l) }
@@ -479,6 +490,22 @@ private fun ClipPage(
         LaunchedEffect(active, playing) {
             if (!active && player.currentPosition > 0) player.seekTo(0)
             player.playWhenReady = active && playing
+        }
+        // Watch time: wall-clock time this clip is actually playing on screen.
+        LaunchedEffect(player, active) {
+            if (!active) return@LaunchedEffect
+            var last = android.os.SystemClock.elapsedRealtime()
+            try {
+                while (true) {
+                    delay(1_000)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (player.isPlaying) stats.watched(gif, now - last)
+                    last = now
+                }
+            } finally {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (player.isPlaying) stats.watched(gif, (now - last).coerceAtMost(1_000))
+            }
         }
         LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
         LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }

@@ -71,6 +71,7 @@ suspend fun playPlaylist(c: AppContainer, nav: Navigator, p: Playlist) {
     // Random playlists shuffle themselves; viewer shuffle on top would only repeat the work.
     c.settings.setShuffle(false)
     c.feeds.invalidate(FeedKey.Playlist(p.id))
+    c.stats.playlistPlayed()
     nav.viewer(FeedKey.Playlist(p.id), 0)
 }
 

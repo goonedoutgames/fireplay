@@ -23,6 +23,13 @@ class AuthInterceptor(
         }
         val manager = auth()
         val token = manager.bearer()
+        if (app.fireplay.BuildConfig.DEBUG && original.method != "GET") {
+            android.util.Log.i(
+                "AuthInterceptor",
+                "${original.method} ${original.url.encodedPath} as ${if (Jwt.isUserToken(token)) "user" else "guest"} " +
+                    "exp=${Jwt.expiry(token)}",
+            )
+        }
         val response = chain.proceed(original.newBuilder().header("Authorization", "Bearer $token").build())
         if (response.code != 401) return response
 

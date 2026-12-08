@@ -108,10 +108,24 @@ class RedGifsApi(
 
     // ---- signed-in actions ----
 
-    suspend fun like(id: String) = send("PUT", "v2/gifs/${id.lowercase()}/like", "{}")
-    suspend fun unlike(id: String) = send("DELETE", "v2/gifs/${id.lowercase()}/like")
-    suspend fun follow(username: String) = send("PUT", "v1/me/follows/${username.lowercase()}", "{}")
+    // The API rejects likes and follows without a "source" (where in the app the
+    // action happened, one of the site's feed names) and unlikes without a JSON body.
+
+    suspend fun like(id: String, source: String = SOURCE_OTHER) =
+        send("PUT", "v2/gifs/${id.lowercase()}/like", sourceBody(source))
+    suspend fun unlike(id: String) = send("DELETE", "v2/gifs/${id.lowercase()}/like", "{}")
+    suspend fun follow(username: String, source: String = SOURCE_OTHER) =
+        send("PUT", "v1/me/follows/${username.lowercase()}", sourceBody(source))
     suspend fun unfollow(username: String) = send("DELETE", "v1/me/follows/${username.lowercase()}")
+
+    /** Joins (subscribes to) a niche. */
+    suspend fun joinNiche(id: String) = send("POST", "v2/niches/$id/subscription", "{}")
+    suspend fun leaveNiche(id: String) = send("DELETE", "v2/niches/$id/subscription")
+
+    /** Niches the signed-in user has joined. */
+    suspend fun joinedNiches(): List<Niche> = get(NichesPage.serializer(), "v2/niches/following").niches
+
+    private fun sourceBody(source: String) = """{"source":"$source","source_id":null,"position":1}"""
 
     /** Usernames the signed-in user follows. Shape varies, so parse leniently. */
     suspend fun followingIds(): Set<String> {
@@ -152,6 +166,13 @@ class RedGifsApi(
                 val detail = runCatching {
                     json.decodeFromString(ApiErrorBody.serializer(), body).error
                 }.getOrNull()
+                // runCatching: android.util.Log is a stub in JVM unit tests.
+                runCatching {
+                    android.util.Log.w(
+                        "RedGifsApi",
+                        "${request.method} ${request.url.encodedPath} -> HTTP ${resp.code} ${detail?.code} ${detail?.message}",
+                    )
+                }
                 throw ApiException(
                     httpCode = resp.code,
                     code = detail?.code,
@@ -164,6 +185,7 @@ class RedGifsApi(
 
     companion object {
         const val PAGE_SIZE = 40
+        const val SOURCE_OTHER = "other"
         private val JSON_MEDIA = "application/json".toMediaType()
     }
 }

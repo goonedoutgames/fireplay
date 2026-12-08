@@ -57,6 +57,8 @@ data class AppSettings(
     /** Play the loaded feed in random order. */
     val shuffle: Boolean = false,
     val playbackSpeed: Float = 1f,
+    /** Drop landscape and square clips from every feed. */
+    val verticalOnly: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -71,6 +73,7 @@ class SettingsRepository(private val context: Context) {
         val ADVANCE_RULE = stringPreferencesKey("advance_rule")
         val SHUFFLE = booleanPreferencesKey("shuffle")
         val SPEED = floatPreferencesKey("playback_speed")
+        val VERTICAL_ONLY = booleanPreferencesKey("vertical_only")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -86,6 +89,7 @@ class SettingsRepository(private val context: Context) {
             advanceRule = p[Keys.ADVANCE_RULE]?.let { v -> AdvanceRule.entries.find { it.name == v } } ?: d.advanceRule,
             shuffle = p[Keys.SHUFFLE] ?: d.shuffle,
             playbackSpeed = p[Keys.SPEED] ?: d.playbackSpeed,
+            verticalOnly = p[Keys.VERTICAL_ONLY] ?: d.verticalOnly,
         )
     }
 
@@ -99,4 +103,5 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAdvanceRule(v: AdvanceRule) = context.dataStore.edit { it[Keys.ADVANCE_RULE] = v.name }
     suspend fun setShuffle(v: Boolean) = context.dataStore.edit { it[Keys.SHUFFLE] = v }
     suspend fun setPlaybackSpeed(v: Float) = context.dataStore.edit { it[Keys.SPEED] = v }
+    suspend fun setVerticalOnly(v: Boolean) = context.dataStore.edit { it[Keys.VERTICAL_ONLY] = v }
 }

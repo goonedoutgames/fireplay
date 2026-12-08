@@ -56,21 +56,32 @@ class FeedController(
         _state.update { it.copy(loading = true, error = null) }
         job = scope.launch {
             try {
-                val page = fetch(nextPage)
-                val hideSponsored = settings.settings.first().hideSponsored
-                val fresh = page.gifs.filter { g ->
-                    (!hideSponsored || g.cta == null) && seen.add(g.id)
-                }
-                nextPage++
-                _state.update {
-                    it.copy(
-                        items = it.items + fresh,
-                        creators = if (page.users.isEmpty()) it.creators
-                        else it.creators + page.users.associateBy { u -> u.username.lowercase() },
-                        loading = false,
-                        endReached = page.gifs.isEmpty() || page.page >= page.pages,
-                    )
-                }
+                val prefs = settings.settings.first()
+                // A filter can empty most of a page (vertical only on a landscape-heavy
+                // search), so keep pulling a few pages until there is enough to show.
+                var pulls = 0
+                var added = 0
+                do {
+                    val page = fetch(nextPage)
+                    val fresh = page.gifs.filter { g ->
+                        (!prefs.hideSponsored || g.cta == null) &&
+                            (!prefs.verticalOnly || key is FeedKey.Single || g.isVertical) &&
+                            seen.add(g.id)
+                    }
+                    nextPage++
+                    pulls++
+                    added += fresh.size
+                    val end = page.gifs.isEmpty() || page.page >= page.pages
+                    _state.update {
+                        it.copy(
+                            items = it.items + fresh,
+                            creators = if (page.users.isEmpty()) it.creators
+                            else it.creators + page.users.associateBy { u -> u.username.lowercase() },
+                            endReached = end,
+                        )
+                    }
+                } while (!end && added < MIN_FRESH && pulls < MAX_PULLS)
+                _state.update { it.copy(loading = false) }
             } catch (e: ApiException) {
                 _state.update {
                     it.copy(
@@ -147,6 +158,8 @@ class FeedController(
 
     companion object {
         const val PREFETCH_DISTANCE = 8
+        private const val MIN_FRESH = 12
+        private const val MAX_PULLS = 4
     }
 }
 
@@ -178,6 +191,12 @@ class FeedRegistry(
     @Synchronized
     fun invalidate(key: FeedKey) {
         cache.remove(key.encode())
+    }
+
+    /** Reload every open feed from the top, e.g. after a filter setting changed. */
+    @Synchronized
+    fun refreshAll() {
+        cache.values.forEach { it.refresh() }
     }
 
     /** Drop feeds whose content depends on who is signed in. */

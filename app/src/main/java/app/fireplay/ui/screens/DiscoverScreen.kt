@@ -93,6 +93,7 @@ fun DiscoverScreen(nav: Navigator) {
         if (t.isEmpty()) return
         // Pasting a RedGIFs link into search opens it directly.
         LinkParser.fromText(t)?.let { nav.open(Routes.forLink(it)); return }
+        c.stats.searched()
         nav.search(t)
     }
 

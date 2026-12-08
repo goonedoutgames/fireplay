@@ -56,6 +56,7 @@ fun CreatorScreen(username: String, nav: Navigator) {
     val settings = currentSettings()
     val session by c.auth.session.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var creator by remember { mutableStateOf<Creator?>(null) }
     var following by remember { mutableStateOf<Boolean?>(null) }
     var order by rememberSaveable { mutableStateOf(CreatorOrder.LATEST) }
@@ -109,8 +110,15 @@ fun CreatorScreen(username: String, nav: Navigator) {
                             val toggle: () -> Unit = {
                                 scope.launch {
                                     runCatching {
-                                        if (isFollowing) c.api.unfollow(username) else c.api.follow(username)
+                                        if (isFollowing) c.api.unfollow(username) else c.api.follow(username, FeedKey.Creator(username).apiSource)
                                     }.onSuccess { following = !isFollowing }
+                                        .onFailure {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Couldn't ${if (isFollowing) "unfollow" else "follow"}: ${it.message}",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                 }
                             }
                             if (isFollowing) OutlinedButton(onClick = toggle) { Text("Following") }

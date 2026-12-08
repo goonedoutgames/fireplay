@@ -19,12 +19,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            container.stats.appOpened()
+            handleIntent(intent)
+        }
         setContent {
             FirePlayTheme {
                 FirePlayRoot(links = links, onLinkConsumed = { links.resetReplayCache() })
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        container.stats.flush()
     }
 
     override fun onNewIntent(intent: Intent) {

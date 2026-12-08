@@ -43,6 +43,10 @@ data class Gif(
     val isImage: Boolean
         get() = type == 2 || urls.hd?.substringBefore('?')?.endsWith(".jpg") == true
 
+    /** Taller than wide (portrait). Clips with unknown size count as vertical. */
+    val isVertical: Boolean
+        get() = width <= 0 || height <= 0 || height > width * 1.05f
+
     val aspectRatio: Float
         get() = if (width > 0 && height > 0) width.toFloat() / height else 9f / 16f
 

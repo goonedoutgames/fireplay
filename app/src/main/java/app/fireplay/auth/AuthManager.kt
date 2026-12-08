@@ -100,6 +100,11 @@ class AuthManager(
         saveSessionLocked(s)
     }
 
+    /** Refreshes the signed-in token now. False when not signed in or Kinde refused. */
+    fun forceRefresh(): Boolean = synchronized(lock) {
+        _session.value != null && refreshUserLocked() != null
+    }
+
     fun updateProfile(me: Me) = synchronized(lock) {
         _session.value?.let { saveSessionLocked(it.copy(username = me.username, avatarUrl = me.profileImageUrl)) }
     }
@@ -136,22 +141,35 @@ class AuthManager(
             .apply { s.refreshToken?.let { add("refresh_token", it) } }
             .build()
         val req = Request.Builder()
-            .url("$KINDE/oauth2/token")
+            .url(TOKEN_URL)
             .post(form)
             .header("Origin", WEB)
             .header("Referer", "$WEB/")
-            .apply { cookies.getCookie(KINDE)?.let { header("Cookie", it) } }
+            // The site's Kinde SDK identifies itself; match it.
+            .header("Kinde-SDK", "JavaScript/4.1.1")
+            // Kinde keeps the refresh token in an httpOnly cookie scoped to the token
+            // path, so ask for that URL's cookies, not the site root's.
+            .apply { cookies.getCookie(TOKEN_URL)?.let { header("Cookie", it) } }
             .build()
         return runCatching {
             http.newCall(req).execute().use { resp ->
-                resp.headers("Set-Cookie").forEach { cookies.setCookie(KINDE, it) }
+                resp.headers("Set-Cookie").forEach { cookies.setCookie(TOKEN_URL, it) }
                 cookies.flush()
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    Log.w(TAG, "Kinde refresh failed: HTTP ${resp.code}")
+                    Log.w(
+                        TAG,
+                        "Kinde refresh failed: HTTP ${resp.code} ${body.take(400)} cookies=" +
+                            cookies.getCookie(TOKEN_URL)?.split("; ")?.map { it.substringBefore('=') },
+                    )
                     return null
                 }
                 val obj = json.parseToJsonElement(body).jsonObject
+                Log.i(
+                    TAG,
+                    "Kinde refresh OK: keys=${obj.keys} idExp=${obj["id_token"]?.jsonPrimitive?.content?.let { Jwt.expiry(it) }} " +
+                        "accessExp=${obj["access_token"]?.jsonPrimitive?.content?.let { Jwt.expiry(it) }} expires_in=${obj["expires_in"]}",
+                )
                 val token = obj["id_token"]?.jsonPrimitive?.content ?: return null
                 val refresh = obj["refresh_token"]?.jsonPrimitive?.content ?: s.refreshToken
                 s.copy(token = token, refreshToken = refresh).also { saveSessionLocked(it) }
@@ -183,6 +201,7 @@ class AuthManager(
         const val API = "https://api.redgifs.com"
         const val WEB = "https://www.redgifs.com"
         const val KINDE = "https://auth2.redgifs.com"
+        private const val TOKEN_URL = "$KINDE/oauth2/token"
         /** Public client id of the redgifs.com web app (from its JS bundle). */
         const val KINDE_CLIENT_ID = "e06c34dac7654821bcb37e0393b54350"
         private const val EXPIRY_SKEW_SECONDS = 60
