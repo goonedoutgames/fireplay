@@ -37,7 +37,12 @@ import app.fireplay.ui.theme.FlameGradientHorizontal
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
 import app.fireplay.ui.Routes
+import androidx.compose.runtime.key
 import app.fireplay.ui.components.GifGrid
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
+import app.fireplay.ui.components.OrderChips
 import app.fireplay.ui.components.currentSettings
 import app.fireplay.ui.components.rememberContainer
 
@@ -58,52 +63,51 @@ fun HomeScreen(nav: Navigator) {
     if (selected >= tabs.size) selected = 0
     val key = tabs[selected].second
 
-    Column {
-        TopAppBar(
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_logo),
-                        contentDescription = null,
-                        modifier = Modifier.height(28.dp),
-                    )
-                    Text(
-                        "FirePlay",
-                        style = MaterialTheme.typography.titleLarge.copy(brush = FlameGradientHorizontal),
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            },
-            actions = {
-                FilledTonalButton(
-                    onClick = { nav.viewer(key, 0) },
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Play")
-                }
-                IconButton(onClick = { nav.open(Routes.DISCOVER) }) {
-                    Icon(Icons.Filled.Search, contentDescription = "Search")
-                }
-            },
-        )
-        if (tabs.size > 1) {
-            PrimaryTabRow(selectedTabIndex = selected) {
-                tabs.forEachIndexed { i, (label, _) ->
-                    Tab(selected = i == selected, onClick = { selected = i }, text = { Text(label) })
-                }
+    GlassScreen(
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_logo),
+                    contentDescription = null,
+                    modifier = Modifier.height(28.dp),
+                )
+                Text(
+                    "FirePlay",
+                    style = MaterialTheme.typography.titleLarge.copy(brush = FlameGradientHorizontal),
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
+        },
+        actions = {
+            GlassButton(
+                onClick = { nav.viewer(key, 0) },
+                prominent = true,
+                contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Play")
+            }
+            GlassIconButton(onClick = { nav.open(Routes.DISCOVER) }) {
+                Icon(Icons.Filled.Search, contentDescription = "Search")
+            }
+        },
+        below = if (tabs.size > 1) {
+            { OrderChips(tabs.indices.toList(), selected, { tabs[it].first }, { selected = it }) }
+        } else null,
+    ) { padding ->
+        // Keyed, so each tab keeps its own scroll position.
+        key(selected) {
+            GifGrid(
+                controller = c.feeds.get(key),
+                onOpen = { nav.viewer(key, it) },
+                blur = settings.blurThumbnails,
+                onSignIn = nav::login,
+                contentPadding = padding,
+            )
         }
-        GifGrid(
-            controller = c.feeds.get(key),
-            onOpen = { nav.viewer(key, it) },
-            blur = settings.blurThumbnails,
-            onSignIn = nav::login,
-        )
     }
 }

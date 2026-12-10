@@ -6,7 +6,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlin.math.ceil
 
@@ -61,7 +65,7 @@ data class AppSettings(
     val verticalOnly: Boolean = false,
 )
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     private object Keys {
         val HD_PLAYBACK = booleanPreferencesKey("hd_playback")
         val HD_DOWNLOADS = booleanPreferencesKey("hd_downloads")
@@ -92,6 +96,9 @@ class SettingsRepository(private val context: Context) {
             verticalOnly = p[Keys.VERTICAL_ONLY] ?: d.verticalOnly,
         )
     }
+
+    /** The current settings without waiting, so screens never flash the defaults. */
+    val state: StateFlow<AppSettings> = settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     suspend fun setHdPlayback(v: Boolean) = context.dataStore.edit { it[Keys.HD_PLAYBACK] = v }
     suspend fun setHdDownloads(v: Boolean) = context.dataStore.edit { it[Keys.HD_DOWNLOADS] = v }

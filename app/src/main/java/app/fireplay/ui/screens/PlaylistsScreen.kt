@@ -60,6 +60,10 @@ import app.fireplay.data.PlayMode
 import app.fireplay.data.Playlist
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
+import app.fireplay.ui.components.LocalBottomInset
 import app.fireplay.ui.components.rememberContainer
 import app.fireplay.ui.theme.FlameGradient
 import kotlinx.coroutines.launch
@@ -83,16 +87,28 @@ fun PlaylistsScreen(nav: Navigator) {
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf<Playlist?>(null) }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text("Playlists", fontWeight = FontWeight.Bold) })
+    GlassScreen(
+        title = { Text("Playlists", fontWeight = FontWeight.Bold) },
+        overlay = {
+            if (playlists.isNotEmpty()) {
+                GlassButton(
+                    onClick = { nav.playlistEditor(null) },
+                    prominent = true,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 15.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = LocalBottomInset.current + 8.dp),
+                ) {
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("New playlist")
+                }
+            }
+        },
+    ) { padding ->
             if (playlists.isEmpty()) {
                 EmptyPlaylists(onCreate = { nav.playlistEditor(null) })
-                return@Column
+                return@GlassScreen
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 80.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(playlists, key = { it.id }) { p ->
@@ -109,17 +125,6 @@ fun PlaylistsScreen(nav: Navigator) {
                     )
                 }
             }
-        }
-        if (playlists.isNotEmpty()) {
-            ExtendedFloatingActionButton(
-                onClick = { nav.playlistEditor(null) },
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("New playlist") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            )
-        }
     }
 
     confirmDelete?.let { p ->
@@ -176,7 +181,7 @@ private fun PlaylistCard(
                     modifier = Modifier.weight(1f),
                 )
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    GlassIconButton(size = 36.dp, onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Edit") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
@@ -203,17 +208,17 @@ private fun PlaylistCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                GlassButton(
                     onClick = onPlay,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    prominent = true,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Play")
                 }
-                FilledTonalButton(onClick = onBrowse, modifier = Modifier.weight(1f)) {
+                GlassButton(onClick = onBrowse, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.GridView, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Browse")
                 }
-                FilledTonalButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                GlassButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Filled.Edit, "Edit", Modifier.size(18.dp))
                 }
             }
@@ -241,7 +246,7 @@ private fun EmptyPlaylists(onCreate: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onCreate) {
+        GlassButton(onClick = onCreate, prominent = true) {
             Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Create a playlist")
         }
     }

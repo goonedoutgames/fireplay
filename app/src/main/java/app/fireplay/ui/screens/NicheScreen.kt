@@ -44,6 +44,9 @@ import app.fireplay.api.NicheOrder
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
 import app.fireplay.ui.components.GifGrid
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.OrderChips
 import app.fireplay.ui.components.compactCount
 import app.fireplay.ui.components.currentSettings
@@ -55,7 +58,7 @@ import coil3.compose.AsyncImage
 fun NicheScreen(id: String, nav: Navigator) {
     val c = rememberContainer()
     val settings = currentSettings()
-    var niche by remember { mutableStateOf<Niche?>(null) }
+    var niche by remember { mutableStateOf<Niche?>(c.pages.niches[id]) }
     var order by rememberSaveable { mutableStateOf(NicheOrder.HOT) }
     val key = FeedKey.Niche(id, order)
 
@@ -63,35 +66,37 @@ fun NicheScreen(id: String, nav: Navigator) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     /** Null until known (or when signed out). */
-    var joined by remember { mutableStateOf<Boolean?>(null) }
+    var joined by remember { mutableStateOf<Boolean?>(c.pages.joined[id]) }
 
-    LaunchedEffect(id) { niche = runCatching { c.api.niche(id) }.getOrNull() }
+    LaunchedEffect(id) { runCatching { c.api.niche(id) }.getOrNull()?.let { niche = it; c.pages.niches[id] = it } }
     LaunchedEffect(id, session) {
         joined = if (session == null) null else
-            runCatching { c.api.joinedNiches().any { it.id.equals(id, ignoreCase = true) } }.getOrNull()
+            runCatching { c.api.joinedNiches().any { it.id.equals(id, ignoreCase = true) } }.getOrNull()?.also { c.pages.joined[id] = it }
     }
     val toggleJoin: () -> Unit = toggle@{
         if (session == null) { nav.login(); return@toggle }
         val was = joined ?: return@toggle
         joined = !was
+        c.pages.joined[id] = !was
         scope.launch {
             runCatching { if (was) c.api.leaveNiche(id) else c.api.joinNiche(id) }.onFailure {
                 joined = was
+                c.pages.joined[id] = was
                 Toast.makeText(context, "Couldn't ${if (was) "leave" else "join"}: ${it.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    Column {
-        TopAppBar(
+    GlassScreen(
             title = { Text(niche?.name ?: id, maxLines = 1) },
-            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            actions = { IconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") } },
-        )
+            onBack = { nav.back() },
+            actions = { GlassIconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") } },
+    ) { padding ->
         GifGrid(
             controller = c.feeds.get(key),
             onOpen = { nav.viewer(key, it) },
             blur = settings.blurThumbnails,
+            contentPadding = padding,
             header = {
                 Column(Modifier.fillMaxWidth().padding(4.dp)) {
                     niche?.cover?.let {
@@ -109,9 +114,9 @@ fun NicheScreen(id: String, nav: Navigator) {
                                 modifier = Modifier.weight(1f),
                             )
                             when {
-                                session == null -> OutlinedButton(onClick = toggleJoin) { Text("Join") }
-                                joined == true -> OutlinedButton(onClick = toggleJoin) { Text("Joined") }
-                                joined == false -> Button(onClick = toggleJoin) { Text("Join") }
+                                session == null -> GlassButton(onClick = toggleJoin) { Text("Join") }
+                                joined == true -> GlassButton(onClick = toggleJoin) { Text("Joined") }
+                                joined == false -> GlassButton(onClick = toggleJoin, prominent = true) { Text("Join") }
                             }
                         }
                         n.description?.takeIf { it.isNotBlank() }?.let {

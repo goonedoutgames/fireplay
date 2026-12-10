@@ -41,7 +41,12 @@ import app.fireplay.api.Creator
 import app.fireplay.api.CreatorOrder
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material3.LocalContentColor
 import app.fireplay.ui.components.GifGrid
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.OrderChips
 import app.fireplay.ui.components.compactCount
 import app.fireplay.ui.components.currentSettings
@@ -57,29 +62,41 @@ fun CreatorScreen(username: String, nav: Navigator) {
     val session by c.auth.session.collectAsState()
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    var creator by remember { mutableStateOf<Creator?>(null) }
-    var following by remember { mutableStateOf<Boolean?>(null) }
+    val cacheKey = username.lowercase()
+    var creator by remember { mutableStateOf<Creator?>(c.pages.creators[cacheKey]) }
+    val blocks by c.blocks.state.collectAsState()
+    val blocked = blocks.hasCreator(username)
+    var following by remember { mutableStateOf<Boolean?>(c.pages.following[cacheKey]) }
     var order by rememberSaveable { mutableStateOf(CreatorOrder.LATEST) }
     val key = FeedKey.Creator(username, order)
 
     LaunchedEffect(username) {
-        creator = runCatching { c.api.creator(username) }.getOrNull()
+        runCatching { c.api.creator(username) }.getOrNull()?.let { creator = it; c.pages.creators[cacheKey] = it }
     }
     LaunchedEffect(username, session) {
         following = if (session == null) null else
-            runCatching { username.lowercase() in c.api.followingIds() }.getOrNull()
+            runCatching { username.lowercase() in c.api.followingIds() }.getOrNull()?.also { c.pages.following[cacheKey] = it }
     }
 
-    Column {
-        TopAppBar(
+    GlassScreen(
             title = { Text(creator?.name?.takeIf { it.isNotBlank() } ?: username, maxLines = 1) },
-            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            actions = { IconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") } },
-        )
+            onBack = { nav.back() },
+            actions = {
+                GlassIconButton(onClick = { if (blocked) c.blocks.unblockCreator(username) else c.blocks.blockCreator(username) }) {
+                    Icon(
+                        Icons.Filled.Block,
+                        if (blocked) "Unblock creator" else "Block creator",
+                        tint = if (blocked) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                    )
+                }
+                GlassIconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") }
+            },
+    ) { padding ->
         GifGrid(
             controller = c.feeds.get(key),
             onOpen = { nav.viewer(key, it) },
             blur = settings.blurThumbnails,
+            contentPadding = padding,
             header = {
                 Column(Modifier.fillMaxWidth().padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -111,7 +128,7 @@ fun CreatorScreen(username: String, nav: Navigator) {
                                 scope.launch {
                                     runCatching {
                                         if (isFollowing) c.api.unfollow(username) else c.api.follow(username, FeedKey.Creator(username).apiSource)
-                                    }.onSuccess { following = !isFollowing }
+                                    }.onSuccess { following = !isFollowing; c.pages.following[cacheKey] = !isFollowing }
                                         .onFailure {
                                             android.widget.Toast.makeText(
                                                 context,
@@ -121,13 +138,19 @@ fun CreatorScreen(username: String, nav: Navigator) {
                                         }
                                 }
                             }
-                            if (isFollowing) OutlinedButton(onClick = toggle) { Text("Following") }
-                            else Button(onClick = toggle) { Text("Follow") }
+                            GlassButton(onClick = toggle, prominent = !isFollowing) { Text(if (isFollowing) "Following" else "Follow") }
                         }
                     }
                     creator?.description?.takeIf { it.isNotBlank() }?.let {
                         Spacer(Modifier.height(8.dp))
                         Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (blocked) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("You blocked @$username, so their posts are hidden.", modifier = Modifier.weight(1f))
+                            GlassButton(onClick = { c.blocks.unblockCreator(username) }) { Text("Unblock") }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     OrderChips(CreatorOrder.entries, order, { it.label }, { order = it }, Modifier.padding(0.dp))

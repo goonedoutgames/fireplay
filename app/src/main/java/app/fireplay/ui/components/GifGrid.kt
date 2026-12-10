@@ -24,14 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +75,7 @@ fun GifGrid(
     blur: Boolean = false,
     onSignIn: (() -> Unit)? = null,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
-    contentPadding: PaddingValues = PaddingValues(6.dp),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     header: (@Composable () -> Unit)? = null,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
@@ -102,7 +102,16 @@ fun GifGrid(
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) refreshing = false }
 
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pull,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pull,
+                isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = contentPadding.calculateTopPadding()),
+            )
+        },
         isRefreshing = refreshing,
         onRefresh = { refreshing = true; controller.refresh() },
         modifier = modifier.fillMaxSize(),
@@ -110,7 +119,12 @@ fun GifGrid(
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Adaptive(160.dp),
             state = gridState,
-            contentPadding = contentPadding,
+            contentPadding = PaddingValues(
+                start = 6.dp,
+                end = 6.dp,
+                top = contentPadding.calculateTopPadding() + 4.dp,
+                bottom = contentPadding.calculateBottomPadding() + 6.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalItemSpacing = 6.dp,
             modifier = Modifier.fillMaxSize(),
@@ -121,22 +135,24 @@ fun GifGrid(
             itemsIndexed(state.items, key = { _, g -> g.id }) { index, gif ->
                 GifThumb(gif, blur = blur, onClick = { onOpen(index) })
             }
-            item(span = StaggeredGridItemSpan.FullLine, key = "footer") {
+            // No key while empty: the grid would stay anchored to the footer as clips load above it.
+            item(span = StaggeredGridItemSpan.FullLine, key = if (state.items.isEmpty()) null else "footer") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     when {
                         state.loading -> CircularProgressIndicator()
                         state.needsLogin && onSignIn != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Sign in to see this feed.", textAlign = TextAlign.Center)
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = onSignIn) { Text("Sign in") }
+                            GlassButton(onClick = onSignIn, prominent = true) { Text("Sign in") }
                         }
                         state.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(state.error ?: "", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = controller::retry) { Text("Retry") }
+                            GlassButton(onClick = controller::retry) { Text("Retry") }
                         }
-                        state.endReached && state.items.isEmpty() -> Text("Nothing here yet.")
-                        state.endReached -> Text("You've reached the end.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        !state.endReached -> GlassButton(onClick = controller::loadMore) { Text("Load more") }
+                        state.items.isEmpty() -> Text("Nothing here yet.")
+                        else -> Text("You've reached the end.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

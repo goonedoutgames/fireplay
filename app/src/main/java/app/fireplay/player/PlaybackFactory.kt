@@ -70,6 +70,14 @@ class PlaybackFactory(
             videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         }
 
+    /** Whether [item], made by [mediaItem] when asked for [hd], really is the HD file. */
+    fun isHd(gif: Gif, hd: Boolean, item: MediaItem): Boolean =
+        when (item.localConfiguration?.uri?.toString()) {
+            gif.urls.hd -> true
+            gif.urls.sd -> false
+            else -> hd // HLS, served in the quality asked for
+        }
+
     /**
      * The source to try on [attempt] (0, 1, 2...): the preferred MP4, then the
      * other quality, then HLS. Null when there is nothing left to try.

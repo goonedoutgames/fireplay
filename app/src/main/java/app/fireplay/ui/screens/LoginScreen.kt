@@ -36,7 +36,10 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.fireplay.auth.AuthManager
 import app.fireplay.auth.LoginBridge
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import app.fireplay.ui.Navigator
+import app.fireplay.ui.components.GlassIconButton
 import app.fireplay.ui.components.rememberContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,6 +68,7 @@ fun LoginScreen(nav: Navigator) {
         done = true
         c.auth.signIn(token, refreshToken)
         c.feeds.invalidateUserFeeds()
+        c.pages.clearUser()
         scope.launch {
             val me = withContext(Dispatchers.IO) { runCatching { c.api.me() }.getOrNull() }
             me?.let(c.auth::updateProfile)
@@ -85,10 +89,10 @@ fun LoginScreen(nav: Navigator) {
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         TopAppBar(
             title = { Text("Sign in to RedGIFs") },
-            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.Filled.Close, "Cancel") } },
+            navigationIcon = { GlassIconButton(onClick = { nav.back() }) { Icon(Icons.Filled.Close, "Cancel") } },
         )
         if (progress in 0.01f..0.99f) {
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())

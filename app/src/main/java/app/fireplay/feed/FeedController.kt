@@ -9,12 +9,15 @@ import app.fireplay.api.SearchOrder
 import app.fireplay.data.PlaylistRepository
 import app.fireplay.api.GifsPage
 import app.fireplay.api.RedGifsApi
+import app.fireplay.data.BlockRepository
+import app.fireplay.data.Blocks
 import app.fireplay.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,6 +39,7 @@ class FeedController(
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
     private val playlists: PlaylistRepository? = null,
+    private val blocks: () -> Blocks = { Blocks() },
 ) {
     private var playlistSource: PlaylistSource? = null
 
@@ -45,6 +49,19 @@ class FeedController(
     private var nextPage = 1
     private var job: Job? = null
     private val seen = HashSet<String>()
+
+    /** Everything fetched, including blocked clips, so unblocking brings them back in place. */
+    private var all = emptyList<Gif>()
+
+    /** A clip opened by its own link is shown even if its creator or a tag is blocked. */
+    private fun shown(g: Gif) =
+        !blocks().hides(g) || (key is FeedKey.Single && g.id.equals(key.gifId, ignoreCase = true))
+
+    /** Re-filters what is loaded after the block list changed. */
+    fun applyBlocks() {
+        _state.update { it.copy(items = all.filter(::shown)) }
+        if (_state.value.items.size < MIN_FRESH) loadMore()
+    }
 
     init {
         loadMore()
@@ -70,11 +87,12 @@ class FeedController(
                     }
                     nextPage++
                     pulls++
-                    added += fresh.size
+                    added += fresh.count(::shown)
+                    all = all + fresh
                     val end = page.gifs.isEmpty() || page.page >= page.pages
                     _state.update {
                         it.copy(
-                            items = it.items + fresh,
+                            items = all.filter(::shown),
                             creators = if (page.users.isEmpty()) it.creators
                             else it.creators + page.users.associateBy { u -> u.username.lowercase() },
                             endReached = end,
@@ -107,6 +125,7 @@ class FeedController(
         job?.cancel()
         nextPage = 1
         seen.clear()
+        all = emptyList()
         _state.value = FeedState()
         loadMore()
     }
@@ -177,15 +196,24 @@ class FeedRegistry(
     private val api: RedGifsApi,
     private val settings: SettingsRepository,
     private val playlists: PlaylistRepository? = null,
+    private val blocks: BlockRepository? = null,
 ) {
     private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     private val cache = object : LinkedHashMap<String, FeedController>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FeedController>?) = size > MAX
     }
 
+    init {
+        blocks?.let { b -> scope.launch { b.state.drop(1).collect { open().forEach(FeedController::applyBlocks) } } }
+    }
+
+    @Synchronized
+    private fun open(): List<FeedController> = cache.values.toList()
+
     @Synchronized
     fun get(key: FeedKey): FeedController =
-        cache.getOrPut(key.encode()) { FeedController(key, api, settings, scope, playlists) }
+        cache.getOrPut(key.encode()) { FeedController(key, api, settings, scope, playlists) { blocks?.state?.value ?: Blocks() } }
+
 
     /** Forget a feed so it is rebuilt from scratch next time (e.g. a playlist was edited). */
     @Synchronized

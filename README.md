@@ -3,8 +3,10 @@
 An unofficial, sideloadable Android client for RedGIFs, which also opens RedGIFs links.
 
 - **Browse and scroll:** the Trending feed as a masonry grid, or full-screen vertical swiping. The clips either side of the current one are already buffered, so the next one starts as you swipe.
-- **Playback controls:** Loop (a clip repeats until you swipe) or Autoplay (moves on after 1–3 plays, or once 15/30/60 s have played), Shuffle, speed, a drag-to-seek bar, and an Info sheet with the full description, stats, tags and niches. Tap pauses, double-tap likes, long-press hides the controls.
+- **Playback controls:** Loop (a clip repeats until you swipe) or Autoplay (moves on after 1–3 plays, or once 15/30/60 s have played), Shuffle, speed, a drag-to-seek bar, an HD/SD button that switches just that clip, and an Info sheet with the full description, stats, tags and niches. Tap pauses, double-tap likes, long-press hides the controls.
 - **Playlists:** build your own feed from tags, creators and niches to include, tags and creators to exclude, an order (Trending, Top, Top week/month, Newest, Random) and filters (length, videos only, vertical only, sound only, verified). Play it with Autoplay or Loop, or browse it as a grid.
+- **Blocking:** block tags and creators from a clip's Info sheet, a profile, a tag feed, or Account → *Blocked tags and creators*. Matching posts vanish from every feed, search and playlist. The list stays on your device.
+- **Liquid glass:** buttons and the tab bar refract the content behind them, live video included (full effect on Android 13+, blur on 12, a plain tint below that).
 - **Discover:** search with live suggestions, trending tags, trending and searchable niches, creator profiles, and sort orders.
 - **Sign in:** with your RedGIFs account. This unlocks *For you*, *Liked*, liking (tap the heart or double-tap the video), following creators and joining niches. You stay signed in: the hourly token is refreshed automatically.
 - **Link handler:** opens `redgifs.com/watch/…`, `/ifr/…`, `/users/…`, `/niches/…`, `/gifs/<tag>`, `media.redgifs.com/<Name>.mp4`, `i.redgifs.com/i/…` and links shared as text ("Share → FirePlay").

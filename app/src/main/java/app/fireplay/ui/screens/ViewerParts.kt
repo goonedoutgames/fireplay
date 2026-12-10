@@ -23,11 +23,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -43,7 +42,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Sd
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
@@ -52,7 +53,6 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +93,9 @@ import app.fireplay.api.Gif
 import app.fireplay.data.DownloadItem
 import app.fireplay.data.DownloadStatus
 import app.fireplay.data.PlayMode
+import app.fireplay.ui.components.GlassIconButton
 import app.fireplay.ui.components.compactCount
+import app.fireplay.ui.components.glass
 import app.fireplay.ui.components.formatDuration
 import app.fireplay.ui.theme.Ember
 import app.fireplay.ui.theme.FlameGradient
@@ -125,22 +127,22 @@ fun ViewerTopBar(
                 Modifier
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                GlassIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 Spacer(Modifier.weight(1f))
                 if (showControls) {
                     ModeChip(mode, onMode)
-                    IconButton(onClick = onShuffle) {
+                    GlassIconButton(onClick = onShuffle) {
                         Icon(
                             Icons.Filled.Shuffle,
                             if (shuffle) "Shuffle on" else "Shuffle off",
                             tint = if (shuffle) Gold else Color.White.copy(alpha = 0.85f),
                         )
                     }
-                    IconButton(onClick = onTune) { Icon(Icons.Filled.Tune, "Playback settings", tint = Color.White) }
+                    GlassIconButton(onClick = onTune) { Icon(Icons.Filled.Tune, "Playback settings", tint = Color.White) }
                 }
             }
         }
@@ -155,10 +157,11 @@ private fun ModeChip(mode: PlayMode, onClick: () -> Unit) {
             .clip(RoundedCornerShape(50))
             .then(
                 if (auto) Modifier.background(FlameGradientHorizontal)
-                else Modifier.background(Color.White.copy(alpha = 0.16f)),
+                else Modifier.glass(),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .height(40.dp)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -170,7 +173,10 @@ private fun ModeChip(mode: PlayMode, onClick: () -> Unit) {
     }
 }
 
-/** Action rail, caption and seek bar for one clip. */
+/**
+ * Action rail, caption and seek bar for one clip. Ignores the (hidden) system bars, so
+ * nothing shifts while they slide away.
+ */
 @Composable
 fun ClipOverlay(
     gif: Gif,
@@ -179,6 +185,8 @@ fun ClipOverlay(
     muted: Boolean,
     liked: Boolean,
     download: DownloadItem?,
+    hd: Boolean,
+    onQuality: () -> Unit,
     onMute: () -> Unit,
     onLike: () -> Unit,
     onSave: () -> Unit,
@@ -193,9 +201,9 @@ fun ClipOverlay(
         )
 
         Column(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 8.dp, bottom = 52.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CreatorAvatar(creator?.profileImageUrl, onCreator)
             RailButton(
@@ -211,6 +219,15 @@ fun ClipOverlay(
                     onClick = onMute,
                 )
             }
+            if (!gif.isImage) {
+                RailButton(
+                    if (hd) Icons.Filled.Hd else Icons.Filled.Sd,
+                    if (hd) "HD" else "SD",
+                    tint = if (hd) Ember else Color.White,
+                    description = if (hd) "Streaming in HD, switch to SD" else "Streaming in SD, switch to HD",
+                    onClick = onQuality,
+                )
+            }
             DownloadRailButton(download, onSave)
             RailButton(Icons.Filled.Share, "Share", onClick = onShare)
             RailButton(Icons.Outlined.Info, "Info", onClick = onInfo)
@@ -220,7 +237,7 @@ fun ClipOverlay(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                
                 .padding(start = 14.dp, end = 84.dp, bottom = 40.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onInfo),
         ) {
@@ -274,7 +291,7 @@ fun ClipOverlay(
         }
 
         if (player != null) {
-            SeekBar(player, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 6.dp))
+            SeekBar(player, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
         }
     }
 }
@@ -299,17 +316,24 @@ private fun CreatorAvatar(url: String?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+private fun RailButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color = Color.White,
+    description: String = label,
+    onClick: () -> Unit,
+) {
     // The whole column (icon and label) is the touch target.
+    val source = remember { MutableInteractionSource() }
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        Modifier.clickable(source, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.22f), CircleShape),
+            Modifier.size(48.dp).glass(interactionSource = source),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = tint, modifier = Modifier.size(28.dp))
+            Icon(icon, description, tint = tint, modifier = Modifier.size(26.dp))
         }
         Text(
             label,
@@ -323,12 +347,13 @@ private fun RailButton(icon: ImageVector, label: String, tint: Color = Color.Whi
 /** Save button that shows download progress, then a check once saved. */
 @Composable
 private fun DownloadRailButton(item: DownloadItem?, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        Modifier.clickable(source, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.22f)),
+            Modifier.size(48.dp).glass(interactionSource = source),
             contentAlignment = Alignment.Center,
         ) {
             when {

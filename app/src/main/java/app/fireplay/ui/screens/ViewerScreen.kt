@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -26,11 +25,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
@@ -39,13 +36,30 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.content.Context
+import android.view.LayoutInflater
+import android.widget.FrameLayout
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import app.fireplay.R
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.LocalGlassBackdrop
+import app.fireplay.ui.components.glass
+import app.fireplay.ui.components.rememberGlassBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,7 +105,6 @@ import app.fireplay.ui.components.rememberContainer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A bottom sheet the viewer can show. */
@@ -126,12 +139,11 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     val pool = remember { PlayerPool(c.playback) }
     DisposableEffect(pool) { onDispose { pool.releaseAll(); c.stats.endSession() } }
 
-    var muted by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { muted = c.settings.settings.first().startMuted }
+    var muted by rememberSaveable { mutableStateOf(settings.startMuted) }
     var userPaused by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<ViewerSheet?>(null) }
-    val liked = remember { mutableStateMapOf<String, Boolean>() }
+    val liked = c.pages.liked
 
     var inForeground by remember { mutableStateOf(true) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -147,8 +159,6 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         onDispose { lifecycle.removeObserver(obs) }
     }
 
-    ImmersiveMode()
-
     fun notify(message: String, action: String? = null, onAction: () -> Unit = {}) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
@@ -161,11 +171,11 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             when {
                 state.loading -> CircularProgressIndicator()
-                state.needsLogin -> Button(onClick = nav::login) { Text("Sign in to view") }
+                state.needsLogin -> GlassButton(onClick = nav::login, prominent = true) { Text("Sign in to view") }
                 state.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.error ?: "", color = Color.White)
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = controller::retry) { Text("Retry") }
+                    GlassButton(onClick = controller::retry) { Text("Retry") }
                 }
                 else -> Text("Nothing to play", color = Color.White)
             }
@@ -177,37 +187,58 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         return
     }
 
-    // Play order: indices into state.items. Identity unless shuffling.
-    val order = remember { mutableStateListOf<Int>().apply { addAll(state.items.indices) } }
-    val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, order.lastIndex)) { order.size }
+    // The queue: gif ids in play order. Saved, along with the clip being watched, so
+    // coming back from a profile or tag returns to the same clip in the same shuffle.
+    val order = rememberSaveable(saver = IdListSaver) { state.items.map { it.id }.toMutableStateList() }
+    var currentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shuffled by rememberSaveable { mutableStateOf(false) }
+
     val items by rememberUpdatedState(state.items)
     val shuffle by rememberUpdatedState(settings.shuffle)
-
-    // Append newly loaded items, shuffled as a block when shuffling.
-    LaunchedEffect(state.items.size) {
-        val n = items.size
-        when {
-            order.size < n -> order.addAll((order.size until n).toMutableList().also { if (shuffle) it.shuffle() })
-            order.size > n -> { order.clear(); order.addAll(items.indices) } // feed was refreshed
-        }
+    val byId by remember { derivedStateOf { items.associateBy { it.id } } }
+    // Ids with no clip are blocked ones; they keep their place in case they are unblocked.
+    val queue by remember { derivedStateOf { order.filter { it in byId }.ifEmpty { items.map { it.id } } } }
+    val pager = remember {
+        val start = currentId?.let { id ->
+            // If that clip has since been blocked, carry on from the one after it.
+            order.dropWhile { it != id }.firstOrNull { it in byId }?.let(queue::indexOf)
+        } ?: startIndex
+        PagerState(currentPage = start.coerceIn(0, queue.lastIndex.coerceAtLeast(0))) { queue.size }
     }
-    // Shuffle (or un-shuffle) everything after the current clip.
+
+    // Append newly loaded clips, shuffled as a block when shuffling.
+    LaunchedEffect(state.items) {
+        if (order.none { it in byId }) order.clear() // the feed was refreshed
+        val known = order.toHashSet()
+        val fresh = items.map { it.id }.filterNot { it in known }
+        order.addAll(if (shuffle && known.isNotEmpty()) fresh.shuffled() else fresh)
+    }
+    // Shuffle (or un-shuffle) everything after the current clip, only when the setting changes.
     LaunchedEffect(settings.shuffle) {
-        val head = order.take(pager.currentPage + 1)
-        val seen = head.toHashSet()
-        val rest = items.indices.filterNot { it in seen }.let { if (settings.shuffle) it.shuffled() else it }
-        if (head + rest != order.toList()) {
-            order.clear()
-            order.addAll(head + rest)
-        }
+        if (shuffled == settings.shuffle) return@LaunchedEffect
+        shuffled = settings.shuffle
+        val head = queue.take(pager.currentPage + 1)
+        val played = head.toHashSet()
+        val rest = items.map { it.id }.filterNot { it in played }.let { if (settings.shuffle) it.shuffled() else it }
+        order.clear()
+        order.addAll(head + rest)
     }
 
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
+        snapshotFlow { pager.settledPage to queue.getOrNull(pager.settledPage) }.distinctUntilChanged().collect { (page, id) ->
             controller.onVisible(page)
-            if (order.isNotEmpty()) c.stats.clipViewed()
-            userPaused = false
+            if (id != null && id != currentId) {
+                currentId = id
+                c.stats.clipViewed()
+                userPaused = false
+            }
         }
+    }
+
+    fun block(what: String, block: () -> Unit, undo: () -> Unit) {
+        sheet = null
+        block()
+        notify("Blocked $what", "Undo", undo)
     }
 
     // Download completions while the viewer is open.
@@ -297,24 +328,33 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     val playing = inForeground && !userPaused
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // The top bar samples the current video only. Sampling the whole pager would redraw
+        // every rail button's lens again inside each top bar button.
+        var topBackdrop by remember { mutableStateOf<LayerBackdrop?>(null) }
         VerticalPager(
             state = pager,
             beyondViewportPageCount = 1,
-            key = { page -> order.getOrNull(page)?.let { items.getOrNull(it)?.id } ?: "page-$page" },
+            key = { page -> queue.getOrNull(page) ?: "page-$page" },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val gif = order.getOrNull(page)?.let { items.getOrNull(it) } ?: return@VerticalPager
+            val gif = queue.getOrNull(page)?.let { byId[it] } ?: return@VerticalPager
+            val clipBackdrop = rememberGlassBackdrop(Color.Black)
             val active = page == pager.settledPage
+            if (active) SideEffect { topBackdrop = clipBackdrop }
             var player by remember { mutableStateOf<ExoPlayer?>(null) }
+            val wantHd = c.pages.quality[gif.id] ?: settings.hdPlayback
+            var streamingHd by remember { mutableStateOf<Boolean?>(null) }
             var heartAt by remember { mutableStateOf<Offset?>(null) }
             Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().layerBackdrop(clipBackdrop)) {
             ClipPage(
                 gif = gif,
                 active = active,
                 playing = playing,
                 pool = pool,
                 playback = c.playback,
-                hd = settings.hdPlayback,
+                hd = wantHd,
+                onQuality = { streamingHd = it },
                 muted = muted,
                 speed = settings.playbackSpeed,
                 mode = settings.playMode,
@@ -328,11 +368,13 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                 },
                 onLongPress = { controlsVisible = !controlsVisible },
             )
+            }
+            CompositionLocalProvider(LocalGlassBackdrop provides clipBackdrop) {
             HeartBurst(heartAt) { heartAt = null }
             AnimatedVisibility(visible = active && userPaused, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
                 Icon(
                     Icons.Filled.PlayArrow, "Paused", tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(84.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape).padding(12.dp),
+                    modifier = Modifier.size(84.dp).glass().padding(16.dp),
                 )
             }
             AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
@@ -343,6 +385,17 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                     muted = muted,
                     liked = liked[gif.id] == true,
                     download = downloadItems.firstOrNull { it.record.gifId == gif.id },
+                    hd = streamingHd ?: wantHd,
+                    onQuality = {
+                        val next = !(streamingHd ?: wantHd)
+                        when {
+                            gif.urls.hd == null || gif.urls.sd == null || gif.urls.hd == gif.urls.sd ->
+                                notify("This clip only comes in one quality")
+                            // Already asked for, but the server fell back to the other one.
+                            next == wantHd -> notify("${if (next) "HD" else "SD"} isn't available for this clip right now")
+                            else -> c.pages.quality[gif.id] = next
+                        }
+                    },
                     onMute = { muted = !muted },
                     onLike = { toggleLike(gif) },
                     onSave = { onSave(gif) },
@@ -352,8 +405,12 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                 )
             }
             }
+            }
         }
 
+        // Keyed: the glass has to be built anew once it has something to sample.
+        key(topBackdrop == null) {
+        CompositionLocalProvider(LocalGlassBackdrop provides topBackdrop) {
         ViewerTopBar(
             visible = controlsVisible,
             mode = settings.playMode,
@@ -373,6 +430,8 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
             },
             onTune = { sheet = ViewerSheet.Playback },
         )
+        }
+        }
 
         if (state.loading && pager.currentPage >= pager.pageCount - 1) {
             CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp))
@@ -397,6 +456,10 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                     ?.setPrimaryClip(ClipData.newPlainText("RedGIFs link", s.gif.pageUrl))
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) notify("Link copied")
             },
+            onBlockCreator = {
+                s.gif.userName?.let { u -> block("@$u", { c.blocks.blockCreator(u) }, { c.blocks.unblockCreator(u) }) }
+            },
+            onBlockTag = { t -> block("#$t", { c.blocks.blockTag(t) }, { c.blocks.unblockTag(t) }) },
         )
         ViewerSheet.Playback -> PlaybackSheet(
             settings = settings,
@@ -435,6 +498,7 @@ private fun ClipPage(
     pool: PlayerPool,
     playback: PlaybackFactory,
     hd: Boolean,
+    onQuality: (Boolean) -> Unit,
     muted: Boolean,
     speed: Float,
     mode: PlayMode,
@@ -462,13 +526,17 @@ private fun ClipPage(
     }
 
     if (player != null) {
-        var attempt by remember(gif.id) { mutableIntStateOf(0) }
+        var attempt by remember(gif.id, hd) { mutableIntStateOf(0) }
+        var loaded by remember(gif.id) { mutableStateOf(false) }
         LaunchedEffect(gif.id, attempt, hd) {
             val item = playback.mediaItem(gif, hd, attempt) ?: return@LaunchedEffect
-            player.setMediaItem(item)
+            // Switching quality carries on from the same moment.
+            player.setMediaItem(item, if (loaded) player.currentPosition else 0L)
+            loaded = true
+            onQuality(playback.isHd(gif, hd, item))
             player.prepare()
         }
-        DisposableEffect(player) {
+        DisposableEffect(player, hd) {
             val l = object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     attempt++ // next source: other quality, then HLS
@@ -579,8 +647,7 @@ private fun ClipPage(
         if (player != null) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    texturePlayerView(ctx).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -597,19 +664,33 @@ private fun ClipPage(
     }
 }
 
-/** Hides system bars and keeps the screen on while the viewer is shown. */
+/** A [PlayerView] that can fade with transitions and show through glass. */
+fun texturePlayerView(context: Context): PlayerView =
+    LayoutInflater.from(context).inflate(R.layout.player_texture, FrameLayout(context), false) as PlayerView
+
+private val IdListSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+)
+
+/** Hides system bars and keeps the screen on while [on]. */
 @Composable
-fun ImmersiveMode() {
+fun ImmersiveMode(on: Boolean) {
     val view = LocalView.current
-    DisposableEffect(view) {
+    // Driven by the route, so the bars return as a back swipe starts, not after it.
+    DisposableEffect(view, on) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-        view.keepScreenOn = true
+        if (on) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            view.keepScreenOn = true
+        }
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            view.keepScreenOn = false
+            if (on) {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                view.keepScreenOn = false
+            }
         }
     }
 }

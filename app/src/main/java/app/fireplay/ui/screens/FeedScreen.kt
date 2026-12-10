@@ -18,7 +18,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.fireplay.api.SearchOrder
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
 import app.fireplay.ui.components.GifGrid
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.OrderChips
 import app.fireplay.ui.components.currentSettings
 import app.fireplay.ui.components.rememberContainer
@@ -50,24 +56,38 @@ fun FeedScreen(initial: FeedKey, nav: Navigator) {
         is FeedKey.Playlist -> c.playlists.get(key.id)?.displayName ?: "Playlist"
     }
 
-    Column {
-        TopAppBar(
-            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = {
-                IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            },
-            actions = {
-                IconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") }
-            },
-        )
-        if (key is FeedKey.Search || key is FeedKey.Tag) {
-            OrderChips(SearchOrder.entries, searchOrder, { it.label }, { searchOrder = it })
-        }
+    GlassScreen(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        onBack = { nav.back() },
+        actions = {
+            (key as? FeedKey.Tag)?.let { BlockTagAction(it.name) }
+            GlassIconButton(onClick = { nav.viewer(key, 0) }) { Icon(Icons.Filled.PlayArrow, "Swipe through") }
+        },
+        below = if (key is FeedKey.Search || key is FeedKey.Tag) {
+            { OrderChips(SearchOrder.entries, searchOrder, { it.label }, { searchOrder = it }) }
+        } else null,
+    ) { padding ->
         GifGrid(
             controller = c.feeds.get(key),
             onOpen = { nav.viewer(key, it) },
             blur = settings.blurThumbnails,
             onSignIn = nav::login,
+            contentPadding = padding,
+        )
+    }
+}
+
+/** Blocks or unblocks [tag]. */
+@Composable
+private fun BlockTagAction(tag: String) {
+    val c = rememberContainer()
+    val blocks by c.blocks.state.collectAsState()
+    val blocked = blocks.hasTag(tag)
+    GlassIconButton(onClick = { if (blocked) c.blocks.unblockTag(tag) else c.blocks.blockTag(tag) }) {
+        Icon(
+            Icons.Filled.Block,
+            if (blocked) "Unblock this tag" else "Block this tag",
+            tint = if (blocked) MaterialTheme.colorScheme.error else LocalContentColor.current,
         )
     }
 }

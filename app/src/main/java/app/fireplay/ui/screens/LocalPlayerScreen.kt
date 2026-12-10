@@ -1,7 +1,6 @@
 package app.fireplay.ui.screens
 
 import android.net.Uri
-import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,8 +22,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import app.fireplay.ui.Navigator
+import app.fireplay.ui.components.GlassIconButton
 import app.fireplay.ui.components.rememberContainer
 
 /** Plays a downloaded file with standard controls. */
@@ -41,13 +40,11 @@ fun LocalPlayerScreen(uri: Uri, nav: Navigator) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    ImmersiveMode()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                texturePlayerView(ctx).apply {
                     this.player = player
                     setShowNextButton(false)
                     setShowPreviousButton(false)
@@ -56,7 +53,7 @@ fun LocalPlayerScreen(uri: Uri, nav: Navigator) {
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
-        IconButton(
+        GlassIconButton(
             onClick = { nav.back() },
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(4.dp),
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }

@@ -78,6 +78,8 @@ import app.fireplay.data.DownloadOption
 import app.fireplay.data.DownloadRepository
 import app.fireplay.data.PlayMode
 import app.fireplay.data.formatBytes
+import androidx.compose.material.icons.filled.Block
+import app.fireplay.ui.components.GlassButton
 import app.fireplay.ui.components.compactCount
 import app.fireplay.ui.components.formatDuration
 import coil3.compose.AsyncImage
@@ -98,8 +100,14 @@ fun InfoSheet(
     onNiche: (String) -> Unit,
     onShare: () -> Unit,
     onCopy: () -> Unit,
+    onBlockCreator: () -> Unit,
+    onBlockTag: (String) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    var blockingTags by remember { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -136,7 +144,7 @@ fun InfoSheet(
                         }
                     }
                 }
-                if (gif.userName != null) OutlinedButton(onClick = onCreator) { Text("Profile") }
+                if (gif.userName != null) GlassButton(onClick = onCreator) { Text("Profile") }
             }
 
             gif.description?.takeIf { it.isNotBlank() }?.let {
@@ -161,9 +169,22 @@ fun InfoSheet(
             }
 
             if (gif.tags.isNotEmpty()) {
-                SheetLabel("Tags")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetLabel(if (blockingTags) "Tap a tag to block it" else "Tags") }
+                    GlassButton(onClick = { blockingTags = !blockingTags }) {
+                        Text(if (blockingTags) "Cancel" else "Block a tag")
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    gif.tags.forEach { tag -> SuggestionChip(onClick = { onTag(tag) }, label = { Text(tag) }) }
+                    gif.tags.forEach { tag ->
+                        SuggestionChip(
+                            onClick = { if (blockingTags) onBlockTag(tag) else onTag(tag) },
+                            label = { Text(tag) },
+                            icon = if (blockingTags) {
+                                { Icon(Icons.Filled.Block, "Block", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error) }
+                            } else null,
+                        )
+                    }
                 }
             }
             if (gif.niches.isNotEmpty()) {
@@ -175,11 +196,18 @@ fun InfoSheet(
 
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                GlassButton(onClick = onShare, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share link")
                 }
-                OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
+                GlassButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy link")
+                }
+            }
+            gif.userName?.let { name ->
+                GlassButton(onClick = onBlockCreator, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Block, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Block @$name")
                 }
             }
         }

@@ -72,12 +72,15 @@ import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
 import app.fireplay.ui.components.compactCount
 import app.fireplay.ui.components.formatDuration
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.rememberContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private sealed interface Term {
+internal sealed interface Term {
     data class Tag(val name: String) : Term
     data class Creator(val name: String) : Term
     data class Niche(val id: String) : Term
@@ -100,16 +103,18 @@ fun PlaylistEditorScreen(id: String?, nav: Navigator) {
         return saved
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopAppBar(
+    GlassScreen(
             title = { Text(if (existing == null) "New playlist" else "Edit playlist", fontWeight = FontWeight.Bold) },
-            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.Filled.Close, "Discard") } },
-            actions = { TextButton(onClick = { save(); nav.back() }) { Text("Save") } },
-        )
+            onBack = { nav.back() },
+            backIcon = Icons.Filled.Close,
+            actions = { GlassButton(onClick = { save(); nav.back() }, modifier = Modifier.padding(end = 8.dp)) { Text("Save") } },
+    ) { padding ->
+      Column(Modifier.fillMaxSize().imePadding()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Spacer(Modifier.size(padding.calculateTopPadding() - 12.dp))
             OutlinedTextField(
                 value = p.name,
                 onValueChange = { p = p.copy(name = it) },
@@ -232,9 +237,10 @@ fun PlaylistEditorScreen(id: String?, nav: Navigator) {
         }
 
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { save(); nav.back() }, modifier = Modifier.weight(1f)) { Text("Save") }
-            Button(
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassButton(onClick = { save(); nav.back() }, modifier = Modifier.weight(1f)) { Text("Save") }
+            GlassButton(
+                prominent = true,
                 onClick = {
                     val saved = save()
                     nav.back()
@@ -245,6 +251,7 @@ fun PlaylistEditorScreen(id: String?, nav: Navigator) {
                 Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save & play")
             }
         }
+      }
     }
 }
 
@@ -282,7 +289,7 @@ private fun ToggleLine(title: String, subtitle: String?, checked: Boolean, onCha
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TermChip(label: String, icon: ImageVector, exclude: Boolean = false, onRemove: () -> Unit) {
+internal fun TermChip(label: String, icon: ImageVector, exclude: Boolean = false, onRemove: () -> Unit) {
     InputChip(
         selected = true,
         onClick = onRemove,
@@ -298,7 +305,7 @@ private fun TermChip(label: String, icon: ImageVector, exclude: Boolean = false,
 
 /** Text field with live suggestions from RedGIFs. Enter adds the text as a tag ("@name" adds a creator). */
 @Composable
-private fun TermField(placeholder: String, onAdd: (Term) -> Unit) {
+internal fun TermField(placeholder: String, onAdd: (Term) -> Unit) {
     val c = rememberContainer()
     var text by remember { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }

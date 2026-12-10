@@ -56,6 +56,9 @@ import app.fireplay.feed.FeedKey
 import app.fireplay.link.LinkHandling
 import app.fireplay.ui.Navigator
 import app.fireplay.ui.components.currentSettings
+import androidx.compose.material.icons.filled.Block
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.rememberContainer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -80,9 +83,9 @@ fun AccountScreen(nav: Navigator) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Account", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    val blocks by c.blocks.state.collectAsState()
+    GlassScreen(title = { Text("Account", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }) { padding ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
             Card(
                 Modifier.fillMaxWidth().padding(16.dp).then(
                     if (BuildConfig.DEBUG && session != null) Modifier.combinedClickable(onClick = {}, onLongClick = {
@@ -117,7 +120,7 @@ fun AccountScreen(nav: Navigator) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (s == null) Button(onClick = nav::login) { Text("Sign in") }
+                    if (s == null) GlassButton(onClick = nav::login, prominent = true) { Text("Sign in") }
                 }
             }
 
@@ -145,10 +148,23 @@ fun AccountScreen(nav: Navigator) {
                     modifier = Modifier.clickable {
                         c.auth.signOut()
                         c.feeds.invalidateUserFeeds()
+                        c.pages.clearUser()
                     },
                 )
                 HorizontalDivider()
             }
+
+            ListItem(
+                headlineContent = { Text("Blocked tags and creators") },
+                supportingContent = {
+                    Text(
+                        if (blocks.isEmpty) "Nothing blocked"
+                        else "Tags: ${blocks.tags.size} · Creators: ${blocks.creators.size}",
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Block, null) },
+                modifier = Modifier.clickable { nav.open(app.fireplay.ui.Routes.BLOCKED) },
+            )
 
             SectionHeader("Your stats")
             StatsSection(nav)

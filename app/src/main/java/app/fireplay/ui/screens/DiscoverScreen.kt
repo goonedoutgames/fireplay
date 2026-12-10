@@ -59,6 +59,10 @@ import app.fireplay.api.TrendingTag
 import app.fireplay.link.LinkParser
 import app.fireplay.ui.Navigator
 import app.fireplay.ui.Routes
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.collectAsState
+import app.fireplay.ui.components.GlassScreen
+import app.fireplay.ui.components.glass
 import app.fireplay.ui.components.compactCount
 import app.fireplay.ui.components.rememberContainer
 import coil3.compose.AsyncImage
@@ -70,13 +74,13 @@ fun DiscoverScreen(nav: Navigator) {
     val c = rememberContainer()
     var query by rememberSaveable { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
-    var tags by remember { mutableStateOf<List<TrendingTag>>(emptyList()) }
-    var niches by remember { mutableStateOf<List<Niche>>(emptyList()) }
+    var tags by remember { mutableStateOf<List<TrendingTag>>(c.pages.trendingTags) }
+    var niches by remember { mutableStateOf<List<Niche>>(c.pages.trendingNiches) }
     var nicheResults by remember { mutableStateOf<List<Niche>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        if (tags.isEmpty()) tags = runCatching { c.api.trendingTags() }.getOrDefault(emptyList())
-        if (niches.isEmpty()) niches = runCatching { c.api.trendingNiches() }.getOrDefault(emptyList())
+        if (tags.isEmpty()) tags = runCatching { c.api.trendingTags() }.getOrDefault(emptyList()).also { c.pages.trendingTags = it }
+        if (niches.isEmpty()) niches = runCatching { c.api.trendingNiches() }.getOrDefault(emptyList()).also { c.pages.trendingNiches = it }
     }
     LaunchedEffect(query) {
         val q = query.trim()
@@ -97,12 +101,13 @@ fun DiscoverScreen(nav: Navigator) {
         nav.search(t)
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val blocks by c.blocks.state.collectAsState()
+    GlassScreen(title = {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            placeholder = { Text("Search tags, creators, niches or paste a link") },
+            modifier = Modifier.fillMaxWidth().padding(end = 16.dp).glass(),
+            placeholder = { Text("Search or paste a link", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Clear") }
@@ -111,10 +116,16 @@ fun DiscoverScreen(nav: Navigator) {
             shape = RoundedCornerShape(28.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+            ),
         )
+    }) { padding ->
 
         if (query.trim().length >= 2) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 item {
                     ListItem(
                         headlineContent = { Text("Search \"${query.trim()}\"") },
@@ -122,7 +133,7 @@ fun DiscoverScreen(nav: Navigator) {
                         modifier = Modifier.clickable { submit() },
                     )
                 }
-                items(suggestions) { s ->
+                items(suggestions.filterNot { blocks.hasTag(it.text) || blocks.hasCreator(it.text) }) { s ->
                     val isCreator = s.type == "creator" || s.type == "user"
                     val isNiche = s.type == "niche"
                     ListItem(
@@ -163,7 +174,7 @@ fun DiscoverScreen(nav: Navigator) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 if (niches.isNotEmpty()) {
                     item { SectionTitle("Trending niches") }
                     item {
@@ -182,7 +193,7 @@ fun DiscoverScreen(nav: Navigator) {
                             Modifier.padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            tags.forEach { t ->
+                            tags.filterNot { blocks.hasTag(it.name) }.forEach { t ->
                                 AssistChip(onClick = { nav.tag(t.name) }, label = { Text(t.name) })
                             }
                         }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,7 +22,7 @@ fun rememberContainer(): AppContainer = LocalContext.current.container
 @Composable
 fun currentSettings(): AppSettings {
     val c = rememberContainer()
-    val s by c.settings.settings.collectAsState(initial = AppSettings())
+    val s by c.settings.state.collectAsState()
     return s
 }
 
@@ -41,7 +40,7 @@ fun <T> OrderChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { o ->
-            FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(label(o)) })
+            GlassChip(selected = o == selected, onClick = { onSelect(o) }) { Text(label(o)) }
         }
     }
 }

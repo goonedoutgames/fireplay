@@ -68,6 +68,9 @@ import app.fireplay.data.DownloadStatus
 import app.fireplay.data.formatBytes
 import app.fireplay.feed.FeedKey
 import app.fireplay.ui.Navigator
+import app.fireplay.ui.components.GlassButton
+import app.fireplay.ui.components.GlassIconButton
+import app.fireplay.ui.components.GlassScreen
 import app.fireplay.ui.components.rememberContainer
 import app.fireplay.ui.theme.Gold
 import coil3.compose.AsyncImage
@@ -82,17 +85,19 @@ fun DownloadsScreen(nav: Navigator) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { c.downloads.refresh() }
     var confirmDelete by remember { mutableStateOf<DownloadRecord?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Downloads", fontWeight = FontWeight.Bold) })
+    GlassScreen(title = { Text("Downloads", fontWeight = FontWeight.Bold) }) { padding ->
         if (items.isEmpty()) {
             EmptyDownloads(onBrowse = { nav.feed(FeedKey.Trending) })
-            return@Column
+            return@GlassScreen
         }
         val active = items.filter { it.active }
         val rest = items.filterNot { it.active }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(
+                start = 12.dp, end = 12.dp,
+                top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "summary") { Summary(items) }
@@ -227,21 +232,21 @@ private fun DownloadRow(item: DownloadItem, nav: Navigator, onDelete: (DownloadR
                     DownloadStatus.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill("Failed", MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp))
-                        FilledTonalButton(onClick = { c.downloads.retry(r) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        GlassButton(onClick = { c.downloads.retry(r) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
                             Icon(Icons.Filled.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Retry")
                         }
                     }
                     DownloadStatus.MISSING -> Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill("File deleted", MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.width(8.dp))
-                        FilledTonalButton(onClick = { c.downloads.retry(r) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        GlassButton(onClick = { c.downloads.retry(r) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
                             Icon(Icons.Filled.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Again")
                         }
                     }
                 }
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                GlassIconButton(size = 36.dp, onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     item.localUri?.let { uri ->
                         DropdownMenuItem(
@@ -326,6 +331,6 @@ private fun EmptyDownloads(onBrowse: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(20.dp))
-        FilledTonalButton(onClick = onBrowse) { Text("Browse Trending") }
+        GlassButton(onClick = onBrowse, prominent = true) { Text("Browse Trending") }
     }
 }

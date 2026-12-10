@@ -16,6 +16,7 @@ object Routes {
     const val NICHE = "niche/{id}"
     const val LOCAL = "local/{uri}"
     const val PLAYLISTS = "playlists"
+    const val BLOCKED = "blocked"
     const val PLAYLIST_EDIT = "playlist/{id}"
 
     val topLevel = setOf(HOME, DISCOVER, PLAYLISTS, DOWNLOADS, ACCOUNT)
