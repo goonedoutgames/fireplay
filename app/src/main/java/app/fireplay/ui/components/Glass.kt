@@ -28,7 +28,9 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -100,6 +102,9 @@ fun Modifier.glass(
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current
     val shape = if (radius == Dp.Infinity) RoundedCornerShape(50) else RoundedCornerShape(radius)
+    // Read while drawing: the library does not redraw when only the tint passed to it
+    // changes, which left deselected chips looking selected.
+    val currentTint by rememberUpdatedState(tint)
     val haptics = LocalHapticFeedback.current
     // Glass swells and lights up under the finger, then wobbles back. A quick tap still
     // plays the whole swell, and a completed click ticks.
@@ -128,7 +133,7 @@ fun Modifier.glass(
     if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         return graphicsLayer(scale).clip(shape).drawBehind {
             drawRect(Color.White.copy(alpha = 0.09f))
-            drawSheen(tint, pressAnim.value)
+            drawSheen(currentTint, pressAnim.value)
             drawRim(radius)
         }
     }
@@ -146,7 +151,7 @@ fun Modifier.glass(
         shadow = null,
         layerBlock = scale,
         onDrawSurface = {
-            drawSheen(tint, pressAnim.value)
+            drawSheen(currentTint, pressAnim.value)
             drawRim(radius)
         },
     ).clip(shape)

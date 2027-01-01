@@ -19,7 +19,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.fireplay.api.Gif
 import app.fireplay.api.RedGifsApi
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.SocketFactory
 
 /**
  * Builds players that stream through the app's OkHttp client and share an
@@ -45,8 +50,21 @@ class PlaybackFactory(
         )
     }
 
+    /**
+     * Whatever the server has sent but the player has not read yet is lost when the user
+     * swipes on, so keep that small. HTTP/2 lets up to 16 MB pile up per clip; HTTP/1.1
+     * with a small socket buffer wastes little. Clips go in [cache], not OkHttp's cache.
+     */
+    private val mediaHttp by lazy {
+        http.newBuilder()
+            .cache(null)
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .socketFactory(SmallBufferSocketFactory)
+            .build()
+    }
+
     private val dataSourceFactory by lazy {
-        val upstream = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(http))
+        val upstream = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(mediaHttp))
         CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(upstream)
@@ -101,6 +119,23 @@ class PlaybackFactory(
     companion object {
         private const val MEDIA_CACHE_BYTES = 768L * 1024 * 1024
     }
+}
+
+/** Plain sockets that hold at most [BUFFER_BYTES] of unread data. */
+private object SmallBufferSocketFactory : SocketFactory() {
+    private const val BUFFER_BYTES = 512 * 1024
+
+    // OkHttp only asks for unconnected sockets; the buffer size must be set before connecting.
+    override fun createSocket(): Socket = Socket().apply { receiveBufferSize = BUFFER_BYTES }
+
+    override fun createSocket(host: String, port: Int): Socket =
+        createSocket().apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: InetAddress, port: Int): Socket =
+        createSocket().apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        createSocket().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+        createSocket().apply { bind(InetSocketAddress(localAddress, localPort)); connect(InetSocketAddress(address, port)) }
 }
 
 /**
