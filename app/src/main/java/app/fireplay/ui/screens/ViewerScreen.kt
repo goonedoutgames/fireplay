@@ -247,7 +247,11 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     LaunchedEffect(Unit) {
         c.downloads.finished.collect { item ->
             when (item.status) {
-                DownloadStatus.DONE -> notify("Saved to Downloads/${DownloadRepository.FOLDER}", "Play") {
+                DownloadStatus.DONE -> notify(
+                    "Saved to Downloads/${DownloadRepository.FOLDER}" +
+                        if (c.pages.sound[item.record.gifId] == false) " (this clip has no sound)" else "",
+                    "Play",
+                ) {
                     item.localUri?.let(nav::local)
                 }
                 DownloadStatus.FAILED -> notify("Download failed", "Retry") { c.downloads.retry(item.record) }
