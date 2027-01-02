@@ -93,6 +93,7 @@ private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 @Composable
 fun InfoSheet(
     gif: Gif,
+    hasSound: Boolean,
     creator: Creator?,
     onDismiss: () -> Unit,
     onCreator: () -> Unit,
@@ -159,8 +160,8 @@ fun InfoSheet(
                 if (gif.width > 0 && gif.height > 0) Stat(Icons.Filled.AspectRatio, "${gif.width}×${gif.height}")
                 if (!gif.isImage) {
                     Stat(
-                        if (gif.hasAudio) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        if (gif.hasAudio) "Sound" else "No sound",
+                        if (hasSound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        if (hasSound) "Sound" else "No sound",
                     )
                 }
                 if (gif.createDate > 0) {

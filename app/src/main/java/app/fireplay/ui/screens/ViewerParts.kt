@@ -183,6 +183,7 @@ fun ClipOverlay(
     creator: Creator?,
     player: Player?,
     muted: Boolean,
+    hasSound: Boolean,
     liked: Boolean,
     download: DownloadItem?,
     hd: Boolean,
@@ -212,10 +213,11 @@ fun ClipOverlay(
                 tint = if (liked) Ember else Color.White,
                 onClick = onLike,
             )
-            if (!gif.isImage && gif.hasAudio) {
+            if (!gif.isImage) {
                 RailButton(
-                    if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    if (muted) "Muted" else "Sound",
+                    if (muted || !hasSound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    if (!hasSound) "No sound" else if (muted) "Muted" else "Sound",
+                    tint = if (hasSound) Color.White else Color.White.copy(alpha = 0.5f),
                     onClick = onMute,
                 )
             }

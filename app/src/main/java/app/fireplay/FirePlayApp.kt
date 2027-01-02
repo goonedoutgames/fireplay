@@ -53,6 +53,12 @@ class PageCache {
     /** Streaming quality picked for single clips (true = HD), over the global setting. */
     val quality = mutableStateMapOf<String, Boolean>()
 
+    /**
+     * Whether a clip's file really has an audio track, by gif id, known once it has loaded.
+     * RedGIFs' own hasAudio flag is wrong for some clips.
+     */
+    val sound = mutableStateMapOf<String, Boolean>()
+
     /** Forget what depends on who is signed in. */
     fun clearUser() {
         following.clear()

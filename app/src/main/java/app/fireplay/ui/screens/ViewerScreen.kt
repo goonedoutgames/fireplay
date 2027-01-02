@@ -85,7 +85,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -266,6 +268,8 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         true
     }
 
+    fun hasSound(gif: Gif) = c.pages.sound[gif.id] ?: gif.hasAudio
+
     val needsLegacyPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
     var pending by remember { mutableStateOf<Pair<Gif, Boolean>?>(null) }
     fun startDownload(gif: Gif, hd: Boolean) {
@@ -278,7 +282,8 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
         }
         if (c.downloads.enqueue(gif, hd)) {
             c.stats.downloaded()
-            notify("Saving ${if (hd) "HD" else "SD"} to Downloads/${DownloadRepository.FOLDER}…")
+            val note = if (!gif.isImage && !hasSound(gif)) " (this clip has no sound)" else ""
+            notify("Saving ${if (hd) "HD" else "SD"} to Downloads/${DownloadRepository.FOLDER}…$note")
         } else {
             notify("This post has no downloadable file")
         }
@@ -355,6 +360,7 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                 playback = c.playback,
                 hd = wantHd,
                 onQuality = { streamingHd = it },
+                onSound = { c.pages.sound[gif.id] = it },
                 muted = muted,
                 speed = settings.playbackSpeed,
                 mode = settings.playMode,
@@ -396,7 +402,8 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
                             else -> c.pages.quality[gif.id] = next
                         }
                     },
-                    onMute = { muted = !muted },
+                    hasSound = hasSound(gif),
+                    onMute = { if (hasSound(gif)) muted = !muted else notify("This clip has no sound") },
                     onLike = { toggleLike(gif) },
                     onSave = { onSave(gif) },
                     onShare = { share(gif) },
@@ -445,6 +452,7 @@ fun ViewerScreen(key: FeedKey, startIndex: Int, nav: Navigator) {
     when (val s = sheet) {
         is ViewerSheet.Info -> InfoSheet(
             gif = s.gif,
+            hasSound = hasSound(s.gif),
             creator = s.gif.userName?.let { state.creators[it.lowercase()] },
             onDismiss = { sheet = null },
             onCreator = { sheet = null; s.gif.userName?.let(nav::creator) },
@@ -499,6 +507,7 @@ private fun ClipPage(
     playback: PlaybackFactory,
     hd: Boolean,
     onQuality: (Boolean) -> Unit,
+    onSound: (Boolean) -> Unit,
     muted: Boolean,
     speed: Float,
     mode: PlayMode,
@@ -540,6 +549,9 @@ private fun ClipPage(
             val l = object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     attempt++ // next source: other quality, then HLS
+                }
+                override fun onTracksChanged(tracks: Tracks) {
+                    if (!tracks.isEmpty) onSound(tracks.containsType(C.TRACK_TYPE_AUDIO))
                 }
                 override fun onRenderedFirstFrame() {
                     firstFrame = true
